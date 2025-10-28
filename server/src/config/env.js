@@ -1,0 +1,9 @@
+import dotenv from "dotenv";
+dotenv.config();
+
+export const env = {
+  PORT: process.env.PORT || 4000,
+  MONGO_HOST: process.env.MONGO_HOST,
+  MONGO_PORT: process.env.MONGO_PORT,
+  MONGO_DATABASE: process.env.MONGO_DATABASE,
+};
