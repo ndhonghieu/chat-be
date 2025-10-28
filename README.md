@@ -1,3 +1,5 @@
+# Kiến trúc thư mục
+```
 📁 mvp-chat/
 │
 ├── 📁 server/               # Backend module
@@ -29,6 +31,5 @@
         ├── 📁 utils/               # Hàm tiện ích
         ├── 📁 assets/              # Icon, avatar, etc.
         └── 📄 index.jsx            # Entry React app - khởi tạo router + context
-
 
 
