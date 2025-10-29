@@ -5,9 +5,8 @@ import { Server } from 'socket.io';
 import { env } from './env.js';
 import { createClient } from 'redis';
 import { createAdapter } from '@socket.io/redis-adapter';
-import { socketAuthMiddleware } from '../src/apps/middlewares/socketAuth.js';
-import { registerChatEvents } from '../src/apps/sockets/chatSocket.js'; // ← THÊM DÒNG NÀY
-
+import { socketAuthMiddleware } from '../apps/middlewares/socketAuth.js';
+import { registerChatEvents } from '../apps/sockets/index.js';
 /**
  * Khởi tạo và cấu hình Socket.IO server
  * @param {HttpServer} httpServer - HTTP server instance

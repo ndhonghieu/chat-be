@@ -1,5 +1,5 @@
 // server/src/apps/middlewares/socketAuth.js
-import { verifyAccessToken } from '../../lib/jwt.js';
+import { verifyAccessToken } from '../lib/jwt.js';
 
 /**
  * Socket.IO Middleware để xác thực JWT

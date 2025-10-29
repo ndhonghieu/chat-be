@@ -4,7 +4,7 @@ import {
   loginController,
   refreshTokenController,
   logoutController,
-} from '../src/apps/controllers/authController.js';
+} from '../apps/controllers/authController.js';
 
 const router = express.Router();
 
