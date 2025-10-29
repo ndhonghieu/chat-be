@@ -1,5 +1,5 @@
 // src/apps/controllers/authController.js
-import { verifyRefreshToken, generateTokens } from '../../lib/jwt.js';
+import { verifyRefreshToken, generateTokens } from '../lib/jwt.js';
 // import User from '../models/User.js'; // TODO: Uncomment khi có User model
 
 export const loginController = async (req, res) => {

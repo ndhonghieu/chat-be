@@ -1,1 +1,1 @@
-export { default as registerChatEvents } from './chatSocket.js';
+export { registerChatEvents } from './chatSocket.js';
