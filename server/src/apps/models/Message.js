@@ -20,6 +20,10 @@ const messageSchema = new mongoose.Schema({
     enum: ['text', 'image'],
     default: 'text'
   },
+  imageUrl: {
+    type: String,
+    default: null
+  },
   isSeen: {
     type: Boolean,
     default: false

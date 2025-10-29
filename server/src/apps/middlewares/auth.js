@@ -1,5 +1,5 @@
 // src/apps/middlewares/auth.js
-import { verifyAccessToken } from '../../lib/jwt.js';
+import { verifyAccessToken } from './../lib/jwt.js';
 
 export const authenticate = (req, res, next) => {
   try {
