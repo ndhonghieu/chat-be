@@ -1,26 +1,13 @@
 import http from "http";
-import { Server } from "socket.io";
 import app from "./app.js";
-import { connectToServer } from "./config/db.js";
+import { connectDB } from "./config/db.js";
+import { initSocketServer } from "./config/socket.js";
 
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: "*",
-    credentials: true,
-  }
-});
 
-io.on("connection", (socket) => {
-  console.log("Socket connected:", socket.id);
+connectDB();
 
-  socket.on("disconnect", () => {
-    console.log("Socket disconnected:", socket.id);
-  });
-});
-
-connectToServer();
-
+initSocketServer(server);
 
 const PORT = process.env.PORT || 4000;
-server.listen(4000, () => console.log("server running on port: " + PORT));
+server.listen(PORT, () => console.log("server running on port: " + PORT));

@@ -8,19 +8,12 @@ const DBNAME = env.MONGO_DATABASE;
 // CHUỖI KẾT NỐI KHÔNG CÓ USER/PASS
 // Định dạng: mongodb://host:port/
 const uri = `mongodb://${HOST}:${PORT}/`;
-let dbConnection;
 
 // Hàm kết nối
-export const connectToServer = async () => {
+export const connectDB = async () => {
   try {
-    await mongoose.connect(uri, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
+    await mongoose.connect(uri);
     console.log("MongoDB connected successfully");
-    console.log(mongoose.connection.name);
-    dbConnection = mongoose.connection.db;
-    return dbConnection;
   } catch (error) {
     console.error("MongoDB connection error:", error);
     process.exit(1);
