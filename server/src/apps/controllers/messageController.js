@@ -36,9 +36,8 @@ export const getMessagesByRoomId = async (req, res) => {
     // ========================================
     // 3. CHECK USER CÓ QUYỀN TRUY CẬP ROOM
     // ========================================
-    const isParticipant = room.participants.some(
-      (p) => p.userId.toString() === user.userId || p.userId.toString() === user._id,
-    );
+    const userId = user.userId || user._id; // ← Support cả 2 format
+    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -68,6 +67,24 @@ export const getMessagesByRoomId = async (req, res) => {
       Message.countDocuments({ roomId }), // Đếm tổng messages
     ]);
 
+    // ✅ FIX: Xử lý messages với senderId null
+    const messagesData = messages.map((msg) => {
+      if (msg.senderId && msg.senderId._id) {
+        return msg;
+      } else {
+        // Fallback nếu sender không tồn tại
+        return {
+          ...msg,
+          senderId: {
+            _id: msg.senderId,
+            username: 'Unknown User',
+            email: 'unknown@example.com',
+            role: 'tenant',
+          },
+        };
+      }
+    });
+
     // ========================================
     // 6. CALCULATE PAGINATION INFO
     // ========================================
@@ -81,7 +98,7 @@ export const getMessagesByRoomId = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
-        messages: messages.reverse(), // Đảo ngược để cũ nhất lên đầu (giống chat UI)
+        messages: messagesData.reverse(), // Đảo ngược để cũ nhất lên đầu (giống chat UI)
         pagination: {
           page,
           limit,
@@ -112,7 +129,37 @@ export const createMessage = async (req, res) => {
     const { content, type = 'text', imageUrl } = req.body;
     const user = req.user;
 
-    // Validate
+    // ========================================
+    // ✅ DEBUG LOG - Kiểm tra user object
+    // ========================================
+    console.log('🔍 Debug createMessage:');
+    console.log('  - req.user:', user);
+    console.log('  - user.userId:', user?.userId);
+    console.log('  - user._id:', user?._id);
+
+    // ========================================
+    // ✅ VALIDATE USER
+    // ========================================
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated. Please login first.',
+      });
+    }
+
+    // Support cả user.userId và user._id
+    const userId = user.userId || user._id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'User ID not found in token',
+      });
+    }
+
+    // ========================================
+    // VALIDATE INPUT
+    // ========================================
     if (!roomId || !content) {
       return res.status(400).json({
         success: false,
@@ -120,7 +167,9 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // Check room exists
+    // ========================================
+    // CHECK ROOM EXISTS
+    // ========================================
     const room = await Room.findOne({ roomCode: roomId });
     if (!room) {
       return res.status(404).json({
@@ -129,10 +178,10 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // Check user in room
-    const isParticipant = room.participants.some(
-      (p) => p.userId.toString() === user.userId.toString(),
-    );
+    // ========================================
+    // CHECK USER IN ROOM
+    // ========================================
+    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -141,29 +190,66 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // Create message
+    // ========================================
+    // ✅ CREATE MESSAGE với senderId
+    // ========================================
     const message = await Message.create({
       roomId,
-      senderId: user.userId,
+      senderId: userId, // ← Đảm bảo userId không null
       content,
       type,
       imageUrl,
       isSeen: false,
     });
 
-    // Populate sender info
+    console.log('✅ Message created with senderId:', message.senderId);
+
+    // ========================================
+    // ✅ FIX: POPULATE SENDER INFO VỚI NULL CHECK
+    // ========================================
     await message.populate('senderId', 'username email role');
+
+    // Kiểm tra nếu populate không tìm thấy user
+    let senderData;
+    if (message.senderId && message.senderId._id) {
+      senderData = {
+        userId: message.senderId._id,
+        username: message.senderId.username,
+        email: message.senderId.email,
+        role: message.senderId.role,
+      };
+    } else {
+      // Fallback nếu user không tồn tại trong DB
+      console.warn('⚠️ Sender not found in database, using fallback data');
+      senderData = {
+        userId: userId,
+        username: user.username || 'Unknown User',
+        email: user.email || 'unknown@example.com',
+        role: user.role || 'tenant',
+      };
+    }
 
     return res.status(201).json({
       success: true,
       message: 'Message created successfully',
-      data: message,
+      data: {
+        messageId: message._id,
+        roomId: message.roomId,
+        content: message.content,
+        type: message.type,
+        imageUrl: message.imageUrl,
+        sender: senderData,
+        isSeen: message.isSeen,
+        createdAt: message.createdAt,
+        updatedAt: message.updatedAt,
+      },
     });
   } catch (error) {
     console.error('❌ Error creating message:', error);
     return res.status(500).json({
       success: false,
       message: 'Server error while creating message',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined,
     });
   }
 };
