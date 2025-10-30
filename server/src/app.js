@@ -4,13 +4,13 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import apiRoutes from './routes/index.js';
 import chatRoutes from './routes/web.js';
+import uploadRoutes from './routes/uploadRoutes.js';
 
 const app = express();
-
 // CORS configuration
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:4000',
+    origin: [process.env.CLIENT_URL , 'http://localhost:4000','null'],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization'],
@@ -57,6 +57,7 @@ app.get('/health', (req, res) => {
 // Mount API routes
 app.use('/api', apiRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/upload', uploadRoutes);
 
 // 404 handler
 app.use((req, res) => {

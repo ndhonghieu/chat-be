@@ -2,6 +2,7 @@
 import express from 'express';
 import authRoutes from './authRoutes.js';
 import chatRoutes from './chatRoutes.js'; // ← THÊM DÒNG NÀY
+import uploadRoutes from './uploadRoutes.js';
 
 const router = express.Router();
 
@@ -10,6 +11,7 @@ const router = express.Router();
 // ========================================
 router.use('/auth', authRoutes);
 router.use('/chat', chatRoutes);
+router.use('/upload', uploadRoutes);
 
 // ========================================
 // API HEALTH CHECK
