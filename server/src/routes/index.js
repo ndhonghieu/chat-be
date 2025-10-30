@@ -1,20 +1,19 @@
 // routes/index.js
 import express from 'express';
 import authRoutes from './authRoutes.js';
-// Import thêm các routes khác nếu có
-// import userRoutes from './userRoutes.js';
-// import roomRoutes from './roomRoutes.js';
-// import messageRoutes from './messageRoutes.js';
+import chatRoutes from './chatRoutes.js'; // ← THÊM DÒNG NÀY
 
 const router = express.Router();
 
-// Mount routes
-router.use('/auth', authRoutes); // /api/auth/*
-// router.use('/users', userRoutes);     // /api/users/*
-// router.use('/rooms', roomRoutes);     // /api/rooms/*
-// router.use('/messages', messageRoutes); // /api/messages/*
+// ========================================
+// MOUNT ROUTES
+// ========================================
+router.use('/auth', authRoutes);
+router.use('/chat', chatRoutes);
 
-// API health check
+// ========================================
+// API HEALTH CHECK
+// ========================================
 router.get('/health', (req, res) => {
   res.json({
     status: 'ok',

@@ -23,6 +23,7 @@ export const generateTokens = (user) => {
     userId: user._id.toString(),
     email: user.email,
     username: user.username,
+    role: user.role || 'tenant', // ← THÊM: Role vào token
   };
 
   const refreshPayload = {

@@ -1,5 +1,5 @@
 // src/apps/middlewares/auth.js
-import { verifyAccessToken } from './../lib/jwt.js';
+import { verifyAccessToken } from '../lib/jwt.js';
 
 export const authenticate = (req, res, next) => {
   try {
@@ -21,8 +21,10 @@ export const authenticate = (req, res, next) => {
     // Attach user info to request
     req.user = {
       userId: decoded.userId,
+      _id: decoded.userId, // ← THÊM: Alias cho _id
       email: decoded.email,
       username: decoded.username,
+      role: decoded.role || 'tenant', // ← THÊM: Default role
     };
 
     next();
