@@ -1,6 +1,5 @@
 // src/apps/controllers/authController.js
 import { verifyRefreshToken, generateTokens } from '../lib/jwt.js';
-// import User from '../models/User.js'; // TODO: Uncomment khi có User model
 
 export const loginController = async (req, res) => {
   try {
@@ -13,16 +12,14 @@ export const loginController = async (req, res) => {
       });
     }
 
-    // TODO: Uncomment khi có User model
-    // const user = await User.findOne({ email }).select('+password');
-
-    // TEMPORARY: Mock user
+    // TEMPORARY: Mock user với role
     const user = {
       _id: '507f1f77bcf86cd799439011',
       email: email,
       username: 'test_user',
       password: '$2b$10$...',
       status: 'active',
+      role: 'tenant', // ← THÊM: Default role
     };
 
     if (!user) {
@@ -32,9 +29,8 @@ export const loginController = async (req, res) => {
       });
     }
 
-    // TODO: Uncomment khi có comparePassword
-    // const isPasswordValid = await user.comparePassword(password);
-    const isPasswordValid = true; // TEMPORARY
+    // TEMPORARY: Skip password validation
+    const isPasswordValid = true;
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -64,6 +60,7 @@ export const loginController = async (req, res) => {
           id: user._id,
           username: user.username,
           email: user.email,
+          role: user.role, // ← THÊM: Trả về role
         },
       },
     });
@@ -99,15 +96,13 @@ export const refreshTokenController = async (req, res) => {
       });
     }
 
-    // TODO: Uncomment khi có User model
-    // const user = await User.findById(decoded.userId).select('-password');
-
     // TEMPORARY: Mock user
     const user = {
       _id: decoded.userId,
       username: 'test_user',
       email: 'test@example.com',
       status: 'active',
+      role: 'tenant', // ← THÊM: Role
     };
 
     if (!user) {
@@ -145,6 +140,7 @@ export const refreshTokenController = async (req, res) => {
           id: user._id,
           username: user.username,
           email: user.email,
+          role: user.role, // ← THÊM: Role
         },
       },
     });

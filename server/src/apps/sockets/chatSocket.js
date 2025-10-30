@@ -1,15 +1,11 @@
 // src/apps/sockets/chatSocket.js
-// Logic xử lý tất cả socket events cho chat
+import { Message } from '../models/Message.js';
+import { Room } from '../models/Room.js';
 
-/**
- * Register tất cả socket events cho chat functionality
- * @param {Server} io - Socket.IO server instance
- */
 export const registerChatEvents = (io) => {
   io.on('connection', (socket) => {
     console.log(`✅ User connected: ${socket.user.username} (${socket.id})`);
 
-    // Auto-join user's personal room
     socket.join(`user:${socket.user.userId}`);
 
     // ========================================
@@ -24,9 +20,29 @@ export const registerChatEvents = (io) => {
           });
         }
 
+        // Check room exists
+        const room = await Room.findOne({ roomCode: roomId });
+        if (!room) {
+          return socket.emit('error', {
+            event: 'join_room',
+            message: 'Room not found',
+          });
+        }
+
+        // Check user is participant
+        const isParticipant = room.participants.some(
+          (p) => p.userId.toString() === socket.user.userId.toString(),
+        );
+
+        if (!isParticipant) {
+          return socket.emit('error', {
+            event: 'join_room',
+            message: 'You are not a participant of this room',
+          });
+        }
+
         socket.join(roomId);
 
-        // Notify others in room
         socket.to(roomId).emit('user_joined', {
           userId: socket.user.userId,
           username: socket.user.username,
@@ -36,7 +52,6 @@ export const registerChatEvents = (io) => {
 
         console.log(`👤 ${socket.user.username} joined room: ${roomId}`);
 
-        // Confirm to user
         socket.emit('room_joined', {
           roomId,
           message: 'Successfully joined room',
@@ -69,11 +84,11 @@ export const registerChatEvents = (io) => {
     });
 
     // ========================================
-    // SEND MESSAGE EVENT
+    // SEND MESSAGE EVENT - LƯU VÀO DATABASE
     // ========================================
     socket.on('send_message', async (data) => {
       try {
-        const { roomId, message, type = 'text' } = data;
+        const { roomId, message, type = 'text', imageUrl } = data;
 
         if (!roomId || !message) {
           return socket.emit('error', {
@@ -82,25 +97,40 @@ export const registerChatEvents = (io) => {
           });
         }
 
-        // TODO: Save to database
-        const messageData = {
-          messageId: Date.now(), // TODO: Replace with real DB ID
+        // ✅ LƯU MESSAGE VÀO DATABASE
+        const newMessage = await Message.create({
           roomId,
+          senderId: socket.user.userId,
           content: message,
           type,
-          sender: {
-            userId: socket.user.userId,
-            username: socket.user.username,
-            email: socket.user.email,
-          },
-          timestamp: new Date(),
+          imageUrl,
           isSeen: false,
+        });
+
+        // Populate sender info
+        await newMessage.populate('senderId', 'username email role');
+
+        // Format message data
+        const messageData = {
+          messageId: newMessage._id.toString(),
+          roomId: newMessage.roomId,
+          content: newMessage.content,
+          type: newMessage.type,
+          imageUrl: newMessage.imageUrl,
+          sender: {
+            userId: newMessage.senderId._id.toString(),
+            username: newMessage.senderId.username,
+            email: newMessage.senderId.email,
+            role: newMessage.senderId.role,
+          },
+          timestamp: newMessage.createdAt,
+          isSeen: newMessage.isSeen,
         };
 
         // Broadcast to room
         io.to(roomId).emit('new_message', messageData);
 
-        console.log(`💬 Message from ${socket.user.username} in room ${roomId}`);
+        console.log(`💬 Message from ${socket.user.username} in room ${roomId} saved to DB`);
       } catch (error) {
         console.error('Error sending message:', error);
         socket.emit('error', {
@@ -138,7 +168,6 @@ export const registerChatEvents = (io) => {
     socket.on('disconnect', (reason) => {
       console.log(`❌ ${socket.user.username} disconnected: ${reason}`);
 
-      // Notify others about user status
       socket.broadcast.emit('user_status_changed', {
         userId: socket.user.userId,
         status: 'offline',
