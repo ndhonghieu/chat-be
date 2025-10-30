@@ -1,5 +1,6 @@
 // src/apps/controllers/authController.js
 import { verifyRefreshToken, generateTokens } from '../lib/jwt.js';
+import { User } from '../models/User.js'; // ✅ THÊM: Import User model
 
 export const loginController = async (req, res) => {
   try {
@@ -12,15 +13,18 @@ export const loginController = async (req, res) => {
       });
     }
 
-    // TEMPORARY: Mock user với role
-    const user = {
-      _id: '507f1f77bcf86cd799439011',
-      email: email,
-      username: 'test_user',
-      password: '$2b$10$...',
-      status: 'active',
-      role: 'tenant', // ← THÊM: Default role
-    };
+    // ✅ REAL USER: Tìm user trong database
+    const user = await User.findOne({ email });
+
+    // ❌ COMMENT MOCK DATA:
+    // const user = {
+    //   _id: '507f1f77bcf86cd799439011',
+    //   email: email,
+    //   username: 'test_user',
+    //   password: '$2b$10$...',
+    //   status: 'active',
+    //   role: 'tenant',
+    // };
 
     if (!user) {
       return res.status(401).json({
@@ -29,8 +33,11 @@ export const loginController = async (req, res) => {
       });
     }
 
-    // TEMPORARY: Skip password validation
-    const isPasswordValid = true;
+    // ✅ REAL PASSWORD VALIDATION
+    const isPasswordValid = await user.comparePassword(password);
+
+    // ❌ COMMENT MOCK VALIDATION:
+    // const isPasswordValid = true;
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -60,7 +67,7 @@ export const loginController = async (req, res) => {
           id: user._id,
           username: user.username,
           email: user.email,
-          role: user.role, // ← THÊM: Trả về role
+          role: user.role,
         },
       },
     });
@@ -96,14 +103,17 @@ export const refreshTokenController = async (req, res) => {
       });
     }
 
-    // TEMPORARY: Mock user
-    const user = {
-      _id: decoded.userId,
-      username: 'test_user',
-      email: 'test@example.com',
-      status: 'active',
-      role: 'tenant', // ← THÊM: Role
-    };
+    // ✅ REAL USER: Tìm user trong database
+    const user = await User.findById(decoded.userId);
+
+    // ❌ COMMENT MOCK DATA:
+    // const user = {
+    //   _id: decoded.userId,
+    //   username: 'test_user',
+    //   email: 'test@example.com',
+    //   status: 'active',
+    //   role: 'tenant',
+    // };
 
     if (!user) {
       return res.status(404).json({
@@ -112,12 +122,21 @@ export const refreshTokenController = async (req, res) => {
       });
     }
 
-    if (user.status === 'banned') {
+    // ✅ CHECK isActive thay vì status === 'banned'
+    if (!user.isActive) {
       return res.status(403).json({
         success: false,
-        message: 'Account has been banned',
+        message: 'Account has been deactivated',
       });
     }
+
+    // ❌ COMMENT CODE CŨ:
+    // if (user.status === 'banned') {
+    //   return res.status(403).json({
+    //     success: false,
+    //     message: 'Account has been banned',
+    //   });
+    // }
 
     // Generate new tokens
     const tokens = generateTokens(user);
@@ -140,7 +159,7 @@ export const refreshTokenController = async (req, res) => {
           id: user._id,
           username: user.username,
           email: user.email,
-          role: user.role, // ← THÊM: Role
+          role: user.role,
         },
       },
     });
