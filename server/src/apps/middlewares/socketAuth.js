@@ -37,13 +37,16 @@ export const socketAuthMiddleware = (socket, next) => {
       userId: decoded.userId,
       email: decoded.email,
       username: decoded.username,
+      role: decoded.role || 'tenant', // ✅ THÊM: Role để phân biệt tenant/staff/host
     };
 
     // Lưu token để có thể check sau
     socket.accessToken = token;
 
     // Log để debug (có thể bỏ trong production)
-    console.log(`✅ Socket authenticated: ${socket.user.username} (${socket.id})`);
+    console.log(
+      `✅ Socket authenticated: ${socket.user.username} (${socket.user.role}) - ${socket.id}`,
+    );
 
     // Cho phép kết nối
     next();
@@ -79,6 +82,7 @@ export const reAuthMiddleware = (socket, handler) => {
         userId: decoded.userId,
         email: decoded.email,
         username: decoded.username,
+        role: decoded.role || 'tenant', // ✅ THÊM: Role
       };
 
       // Thực thi handler gốc
