@@ -14,6 +14,10 @@ const roomSchema = new mongoose.Schema({
         enum: ["tenant", "staff", "host"],
         required: true
       },
+      isGuest: {
+        type: Boolean,
+        default: false,
+      },
     },
   ],
   createdBy: {
@@ -21,7 +25,10 @@ const roomSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
-  createdAt: { type: Date, default: Date.now },
+  status: {
+    type: String,
+    enum: ["active", "waiting", "closed"]
+  }
 }, { timestamps: true });
 
 export const Room = mongoose.model("Room", roomSchema);

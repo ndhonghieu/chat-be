@@ -1,42 +1,112 @@
 // src/apps/controllers/chatController.js
 import mongoose from 'mongoose';
 import { Room } from '../models/Room.js';
+import { User } from '../models/User.js';
 
 /**
  * POST /api/chat/room
- * Tạo room mới (chỉ Tenant)
+ * Tạo room mới 
  */
 export const createRoom = async (req, res) => {
   try {
     const { participants = [] } = req.body;
-    const user = req.user;
-    const userId = user.userId || user._id;
-    const role = user.role || 'tenant';
+    const { userId, role } = req.user || {};
 
-    // Validate: Chỉ Tenant mới tạo room
-    if (role !== 'tenant') {
-      return res.status(403).json({
-        success: false,
-        message: 'Only tenants can create rooms',
-      });
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+
+    let newParticipants = [];
+    let assignedStaff = null;
+    let message = "";
+
+    // Tenant tạo phòng
+    if (role === "tenant" && userId) {
+      // Tìm staff có workday là hôm nay
+      availableStaff = await User.find({
+        role: 'staff',
+        status: 'available',
+        workday: {
+          $gte: startOfDay, $lte: endOfDay
+        },
+      })
+
+      assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
+
+      // Xác định participants
+      const newParticipants = [
+        { userId: new mongoose.Types.ObjectId(userId), role },
+      ];
+
+      if (assignedStaff) {
+        newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
+        message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
+      } else {
+        message = "Room created, waiting for available staff";
+      }
     }
+    // Guest tạo phòng
+    else if (!userId && role === "tenant") {
+      // Tạo userId ngẫu nhiên
+      const randomUserId = new mongoose.Types.ObjectId();
+      newParticipants.push({
+        userId: randomUserId,
+        role: "tenant",
+        isGuest: true
+      });
 
-    // Sinh roomCode (unique)
-    const roomCode = `ROOM-${Date.now()}`;
+      const availableStaff = await User.find({
+        role: "staff",
+        status: "available",
+        workday: { $gte: startOfDay, $lte: endOfDay },
+      });
 
-    // Xác định participants - Chỉ thêm Tenant tạo room
-    const newParticipants = [{ userId, role: 'tenant' }];
+      if (availableStaff.length > 0) {
+        assignedStaff = availableStaff[0];
+        newParticipants.push({ userId: assignedStaff._id, role: "staff" });
+        message = `Guest room created and staff (${assignedStaff.name}) assigned successfully`;
+      } else {
+        message = "Guest room created, waiting for available staff";
+      }
+    }
+    // Staff tạo phòng
+    else if (role === "staff") {
+      // Nhận participants từ req.body để biết muốn mời ai
+      const invitedUsers = await User.find({
+        _id: { $in: participants },
+        role: { $in: ["tenant", "host"] },
+      });
 
-    // Nếu có thêm participants từ request (optional)
-    participants.forEach((p) => {
-      if (p.userId && p.role) {
-        newParticipants.push({
-          userId: new mongoose.Types.ObjectId(p.userId),
-          role: p.role,
+      if (invitedUsers.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "No valid tenant or host to add to the room",
         });
       }
-    });
 
+      invitedUsers.forEach(u => {
+        newParticipants.push({ userId: u._id, role: u.role });
+      });
+
+      message = `Room created with ${invitedUsers.length} participant(s) added.`;
+    }
+    // Host tạo phòng
+    else if (role === "host") {
+      const availableStaff = await User.find({
+        role: "staff",
+        status: "available",
+        workday: { $gte: startOfDay, $lte: endOfDay },
+      });
+
+      if (availableStaff.length > 0) {
+        assignedStaff = availableStaff[0];
+        newParticipants.push({ userId: assignedStaff._id, role: "staff" });
+        message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
+      } else {
+        message = "Room created, waiting for available staff";
+      }
+    }
     // Validate: Không cho tạo room > 3 người
     if (newParticipants.length > 3) {
       return res.status(400).json({
@@ -46,77 +116,23 @@ export const createRoom = async (req, res) => {
     }
 
     // Create room
+    const roomCode = `ROOM-${Date.now()}`; // Sinh roomCode (unique)
     const room = await Room.create({
       roomCode,
       participants: newParticipants,
       createdBy: userId,
+      status: assignedStaff ? "active" : "waiting"
     });
 
-    // Populate để trả về thông tin chi tiết
-    await room.populate('participants.userId', 'username email role');
-    await room.populate('createdBy', 'username email role');
-
-    // Phân tích room type
-    const participantCount = newParticipants.length;
-    const roles = newParticipants.map((p) => p.role);
-    const hasHost = roles.includes('host');
-    const hasStaff = roles.includes('staff');
-    const hasTenant = roles.includes('tenant');
-
-    let chatType = 'unknown';
-    if (participantCount === 1 && hasTenant) {
-      chatType = 'waiting'; // Tenant đang chờ Staff
-    } else if (participantCount === 2 && hasTenant && hasStaff) {
-      chatType = '1-1'; // Tenant - Staff
-    } else if (participantCount === 3 && hasTenant && hasStaff && hasHost) {
-      chatType = 'group'; // Tenant - Staff - Host
+    // update staff status to 'busy'
+    if (assignedStaff) {
+      await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
     }
 
-    // Xử lý createdBy null
-    const createdByData = room.createdBy
-      ? {
-          userId: room.createdBy._id,
-          username: room.createdBy.username,
-          email: room.createdBy.email,
-        }
-      : {
-          userId: userId,
-          username: user.username || 'Unknown',
-          email: user.email || 'unknown@example.com',
-        };
-
-    // Xử lý participants với null check
-    const participantsData = room.participants.map((p) => {
-      if (p.userId && p.userId._id) {
-        return {
-          userId: p.userId._id,
-          username: p.userId.username,
-          email: p.userId.email,
-          role: p.role,
-        };
-      } else {
-        return {
-          userId: p.userId,
-          username: 'Unknown User',
-          email: 'unknown@example.com',
-          role: p.role,
-        };
-      }
-    });
-
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: 'Room created successfully. Staff can now join via Socket.',
-      data: {
-        roomCode: room.roomCode,
-        chatType,
-        participantCount,
-        maxParticipants: 3,
-        isFull: participantCount >= 3,
-        participants: participantsData,
-        createdBy: createdByData,
-        createdAt: room.createdAt,
-      },
+      message,
+      data: room,
     });
   } catch (err) {
     console.error('❌ Error creating room:', err);
@@ -210,11 +226,11 @@ export const getRoomInfo = async (req, res) => {
     // ✅ Xử lý createdBy null
     const createdByData = room.createdBy
       ? {
-          userId: room.createdBy._id,
-          username: room.createdBy.username,
-          email: room.createdBy.email,
-          role: room.createdBy.role,
-        }
+        userId: room.createdBy._id,
+        username: room.createdBy.username,
+        email: room.createdBy.email,
+        role: room.createdBy.role,
+      }
       : null;
 
     // ✅ Xử lý participants với null check

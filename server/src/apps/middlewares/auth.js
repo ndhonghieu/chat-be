@@ -6,11 +6,17 @@ export const authenticate = (req, res, next) => {
     // Lấy token từ Authorization header
     const authHeader = req.headers.authorization;
 
+    // Không có token cho phép tiếp tục dưới dạng guest
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({
-        success: false,
-        message: 'No token provided',
-      });
+      req.user = {
+        role: "guest",
+        isGuest: true,
+      };
+      return next();
+      // return res.status(401).json({
+      //   success: false,
+      //   message: 'No token provided',
+      // });
     }
 
     const token = authHeader.substring(7); // Remove 'Bearer '
@@ -26,6 +32,9 @@ export const authenticate = (req, res, next) => {
       username: decoded.username,
       role: decoded.role || 'tenant', // ← THÊM: Default role
     };
+    if (req.user.role === 'staff') {
+      req.user.workday = decoded.workday; // array Date[]
+    }
 
     next();
   } catch (error) {
