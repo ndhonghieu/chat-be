@@ -35,6 +35,20 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    workday: {
+      type: [Date]
+    },
+    status: {
+      type: String,
+      enum: ["busy", "available"],
+      default: function () {
+        if (this && this.role === "staff") {
+          return "available";
+        }
+        return undefined;
+      }
+    },
+
     // ========================================
     // ROLE - QUAN TRỌNG cho JWT & Socket Auth
     // ========================================
