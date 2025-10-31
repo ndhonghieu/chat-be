@@ -9,15 +9,32 @@ export const checkRoomAccess = async (roomCode, user) => {
       return false;
     }
 
-    const { role, userId } = user;
+    if (room.participants.length >= 3 && !participant) {
+      return { allowed: false, reason: "Room is full (max 3 participants)" };
+    }
+
+    const { role, userId, isGuest } = user || {};
+
+    if (!role || !userId) {
+      return { allowed: false, reason: "Invalid user information" };
+    }
 
     if (role === "tenant") {
-      const isTenant = room.participants.some(
-        (p) => p.userId === userId && p.role === "tenant"
+      // tìm participant là tenant
+      const tenantParticipant = room.participants.find(
+        (p) => p.userId.toString() === userId.toString() && p.role === "tenant"
       );
-      return isTenant
-        ? { allowed: true }
-        : { allowed: false, reason: "Tenant not in this room" };
+
+      // không tìm thấy tenant
+      if (!tenantParticipant) {
+        return { allowed: false, reason: "Tenant not in this room" };
+      }
+
+      if (isGuest && !tenantParticipant.isGuest) {
+        return { allowed: false, reason: "Guest tenant mismatch" };
+      }
+
+      return { allowed: true };
     }
 
     if (role === "staff") {
@@ -25,10 +42,11 @@ export const checkRoomAccess = async (roomCode, user) => {
       const isSameStaff = room.participants.some(
         (p) => p.userId === userId && p.role === "staff"
       );
-
+      // chưa có staff hoặc staff trùng userId -> cho phép truy cập
       if (!staffInRoom || isSameStaff) {
         return { allowed: true };
       }
+      // room đã có staff khác
       return { allowed: false, reason: "Room already has another staff" };
     }
 
