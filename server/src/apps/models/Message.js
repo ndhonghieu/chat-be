@@ -3,53 +3,34 @@ import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema(
   {
-    // ========================================
-    // ROOM ID - Link đến Room
-    // ========================================
-    roomId: {
+    roomCode: {
       type: String,
       required: true,
-      index: true, // Index để query nhanh
+      index: true,
     },
-
-    // ========================================
-    // SENDER INFO
-    // ========================================
     senderId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      index: true, // Index để query messages của 1 user
+      index: true,
     },
-
-    // ========================================
-    // MESSAGE CONTENT
-    // ========================================
     content: {
       type: String,
       required: true,
     },
-
     type: {
       type: String,
-      enum: ['text', 'image', 'file'], // Thêm 'file' nếu cần
+      enum: ['text', 'image'],
       default: 'text',
     },
-
     imageUrl: {
       type: String,
       default: null,
     },
-
-    // ========================================
-    // MESSAGE STATUS
-    // ========================================
     isSeen: {
       type: Boolean,
       default: false,
     },
-
-    // Thêm field này để track ai đã seen (cho chat nhóm)
     seenBy: [
       {
         userId: {
@@ -63,9 +44,7 @@ const messageSchema = new mongoose.Schema(
       },
     ],
   },
-  {
-    timestamps: true, // createdAt, updatedAt
-  },
+  { timestamps: true, },
 );
 
 // ========================================
