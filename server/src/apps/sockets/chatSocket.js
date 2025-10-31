@@ -1,6 +1,7 @@
 // src/apps/sockets/chatSocket.js
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
+import { checkRoomAccess } from './../lib/roomAccess';
 
 export const registerChatEvents = (io) => {
   io.on('connection', (socket) => {
@@ -11,26 +12,27 @@ export const registerChatEvents = (io) => {
     // ========================================
     // JOIN ROOM EVENT - Dùng chung cho tenant/staff/host
     // ========================================
-    socket.on('join_room', async (roomId) => {
+    socket.on('join_room', async (roomCode) => {
       try {
-        if (!roomId) {
-          return socket.emit('error', {
-            event: 'join_room',
-            message: 'roomId is required',
-          });
+        const user = socket.user;
+
+        if (!roomCode) {
+          return socket.emit('error_message', { event: 'join_room', message: 'roomCode is required' });
         }
 
-        // Check room exists
-        const room = await Room.findOne({ roomCode: roomId });
+        const access = await checkRoomAccess(roomCode, user);
+        if (!access.allowed) {
+          return socket.emit('error_message', { event: 'join_room', message: access.reason });
+        }
+        // kiểm tra room tồn tại
+        const room = await Room.findOne({ roomCode });
         if (!room) {
-          return socket.emit('error', {
-            event: 'join_room',
-            message: 'Room not found',
-          });
+          return socket.emit('error_message', { event: 'join_room', message: 'Room not found' });
         }
 
-        const userRole = socket.user.role;
-        const userId = socket.user.userId;
+
+        const userRole = user.role;
+        const userId = user.userId;
 
         // ========================================
         // ✅ LOGIC PHÂN QUYỀN THEO ROLE
@@ -151,133 +153,77 @@ export const registerChatEvents = (io) => {
     // ========================================
     // LEAVE ROOM EVENT
     // ========================================
-    socket.on('leave_room', async (roomId) => {
-      if (!roomId) return;
-
+    socket.on('leave_room', async (roomCode) => {
       try {
-        socket.leave(roomId);
+        if (!roomCode) return;
+        socket.leave(roomCode);
 
-        const userRole = socket.user.role;
-
-        // ✅ Nếu Host leave → XÓA khỏi participants (optional)
-        if (userRole === 'host') {
-          const room = await Room.findOne({ roomCode: roomId });
-          if (room) {
-            room.participants = room.participants.filter(
-              (p) => p.userId.toString() !== socket.user.userId.toString(),
-            );
-            await room.save();
-            console.log(`👑 Host ${socket.user.username} removed from room ${roomId}`);
-          }
-
-          socket.to(roomId).emit('host_left', {
-            userId: socket.user.userId,
-            username: socket.user.username,
-            message: `${socket.user.username} (Host) đã rời khỏi cuộc trò chuyện`,
-            roomId,
-            timestamp: new Date(),
-          });
-          console.log(`👑 HOST ${socket.user.username} left room: ${roomId}`);
-        } else if (userRole === 'staff') {
-          // ✅ Staff leave → XÓA khỏi participants
-          const room = await Room.findOne({ roomCode: roomId });
-          if (room) {
-            room.participants = room.participants.filter(
-              (p) => p.userId.toString() !== socket.user.userId.toString(),
-            );
-            await room.save();
-            console.log(`💼 Staff ${socket.user.username} removed from room ${roomId}`);
-          }
-
-          socket.to(roomId).emit('staff_left', {
-            userId: socket.user.userId,
-            username: socket.user.username,
-            message: `${socket.user.username} (Staff) đã rời khỏi cuộc trò chuyện`,
-            roomId,
-            timestamp: new Date(),
-          });
-          console.log(`💼 STAFF ${socket.user.username} left room: ${roomId}`);
-        } else {
-          socket.to(roomId).emit('user_left', {
-            userId: socket.user.userId,
-            username: socket.user.username,
-            role: userRole,
-            roomId,
-            timestamp: new Date(),
-          });
-          console.log(`👋 ${socket.user.username} (${userRole}) left room: ${roomId}`);
+        const user = socket.user;
+        const room = await Room.findOne({ roomCode });
+        if (room) {
+          room.participants = room.participants.filter(
+            (p) => p.userId.toString() !== user.userId.toString()
+          );
+          await room.save();
         }
-      } catch (error) {
-        console.error('❌ Error leaving room:', error);
+
+        io.to(roomCode).emit('user_left', {
+          userId: user.userId,
+          username: user.username,
+          role: user.role,
+          message: `${user.username} (${user.role}) left the room`,
+          timestamp: new Date(),
+        });
+
+        console.log(`👋 ${user.username} (${user.role}) left room: ${roomCode}`);
+      } catch (err) {
+        console.error('❌ Error leaving room:', err);
       }
     });
 
-    // ========================================
-    // SEND MESSAGE EVENT - LƯU VÀO DATABASE
-    // ========================================
+    // Handle send message
     socket.on('send_message', async (data) => {
       try {
-        const { roomId, message, type = 'text', imageUrl } = data;
+        const { roomCode, content, user } = data;
 
-        if (!roomId || !message) {
-          return socket.emit('error', {
-            event: 'send_message',
-            message: 'roomId and message are required',
-          });
+        if (!roomCode || !content || !user?.userId) {
+          return socket.emit("error_message", { message: "Invalid message payload" });
         }
 
-        // ✅ LƯU MESSAGE VÀO DATABASE
-        const newMessage = await Message.create({
-          roomId,
-          senderId: socket.user.userId,
-          content: message,
-          type,
-          imageUrl,
-          isSeen: false,
+        // Xác thực quyền truy cập phòng
+        const access = await checkRoomAccess(roomCode, user);
+        if (!access.allowed) {
+          return socket.emit("error_message", { message: access.reason || "Access denied" });
+        }
+
+        // Lưu message vào DB
+        const message = await Message.create({
+          roomCode,
+          senderId: user.userId,
+          content,
+          type: "text"
         });
-        // UPDATE CONVERSATION INFO
-        await Room.findOneAndUpdate(
-          { roomCode: roomId },
-          {
-            lastMessage: type === "image" ? "[image]" : message,
-            lastUpdated: Date.now(),
-          }
-        );
 
-        // Populate sender info
-        await newMessage.populate('senderId', 'username email role');
+        // Broadcast message đến tất cả trong room
+        io.to(roomCode).emit("new_message", {
+          _id: message._id,
+          roomCode,
+          senderId: user.userId,
+          content,
+          createdAt: message.createdAt,
+        });
 
-        // Format message data
-        const messageData = {
-          messageId: newMessage._id.toString(),
-          roomId: newMessage.roomId,
-          content: newMessage.content,
-          type: newMessage.type,
-          imageUrl: newMessage.imageUrl,
-          sender: {
-            userId: newMessage.senderId._id.toString(),
-            username: newMessage.senderId.username,
-            email: newMessage.senderId.email,
-            role: newMessage.senderId.role,
-          },
-          timestamp: newMessage.createdAt,
-          isSeen: newMessage.isSeen,
-        };
-
-        // Broadcast to room
-        io.to(roomId).emit('new_message', messageData);
-
-        console.log(
-          `💬 Message from ${socket.user.username} (${socket.user.role}) in room ${roomId} saved to DB`,
-        );
+        // Phản hồi cho sender
+        socket.emit("message_sent", { success: true, messageId: message._id });
       } catch (error) {
         console.error('❌ Error sending message:', error);
-        socket.emit('error', {
+        socket.emit("error", {
           event: 'send_message',
           message: 'Failed to send message',
         });
       }
     });
+
 
     // ========================================
     // TYPING INDICATORS
