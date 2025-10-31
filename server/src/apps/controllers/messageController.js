@@ -201,7 +201,14 @@ export const createMessage = async (req, res) => {
       imageUrl,
       isSeen: false,
     });
-
+    // UPDATE CONVERSATION
+    await Room.findOneAndUpdate(
+      { roomCode: roomId },
+      {
+        lastMessage: type === "image" ? "[image]" : content,
+        lastUpdated: Date.now(),
+      }
+    );
     console.log('✅ Message created with senderId:', message.senderId);
 
     // ========================================
