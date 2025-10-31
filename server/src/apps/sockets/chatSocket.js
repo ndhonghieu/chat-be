@@ -235,6 +235,14 @@ export const registerChatEvents = (io) => {
           imageUrl,
           isSeen: false,
         });
+        // UPDATE CONVERSATION INFO
+        await Room.findOneAndUpdate(
+          { roomCode: roomId },
+          {
+            lastMessage: type === "image" ? "[image]" : message,
+            lastUpdated: Date.now(),
+          }
+        );
 
         // Populate sender info
         await newMessage.populate('senderId', 'username email role');

@@ -28,7 +28,16 @@ const roomSchema = new mongoose.Schema({
   status: {
     type: String,
     enum: ["active", "waiting", "closed"]
-  }
+  },
+    // FOR UPDATE CONVERSATION
+  lastMessage: {
+    type: String,
+    default: "",
+  },
+  lastUpdated: {
+    type: Date,
+    default: Date.now,
+  },
 }, { timestamps: true });
 
 export const Room = mongoose.model("Room", roomSchema);
