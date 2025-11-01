@@ -163,53 +163,48 @@ export const registerChatEvents = (io) => {
       }
     });
 
-    // ========================================
-    // LEAVE ROOM EVENT
-    // ========================================
-    socket.on('leave_room', async (roomCode) => {
-      try {
+   // ========================================
+// LEAVE ROOM EVENT (Đã Sửa)
+// ========================================
+socket.on('leave_room', async (roomCode) => {
+    try {
         if (!roomCode) return;
 
+        // BƯỚC 1: CHỈ RỜI KHỎI SOCKET ROOM (ĐÚNG)
         socket.leave(roomCode);
 
         // ✅ REMOVE FROM ACTIVE ROOMS (per socket)
         if (activeRooms.has(socket.id)) {
-          activeRooms.get(socket.id).delete(roomCode);
-          if (activeRooms.get(socket.id).size === 0) {
-            activeRooms.delete(socket.id);
-          }
+            activeRooms.get(socket.id).delete(roomCode);
+            if (activeRooms.get(socket.id).size === 0) {
+                activeRooms.delete(socket.id);
+            }
         }
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
 
         // ✅ CLEAR TYPING TIMEOUT
         const typingKey = `${userId}:${roomCode}`;
         if (typingTimeouts.has(typingKey)) {
-          clearTimeout(typingTimeouts.get(typingKey));
-          typingTimeouts.delete(typingKey);
+            clearTimeout(typingTimeouts.get(typingKey));
+            typingTimeouts.delete(typingKey);
         }
+
+        // BỎ QUA VIỆC XÓA NGƯỜI DÙNG KHỎI DB TẠI ĐÂY
 
         const user = socket.user;
-        const room = await Room.findOne({ roomCode });
-        if (room) {
-          room.participants = room.participants.filter(
-            (p) => p.userId.toString() !== user.userId.toString(),
-          );
-          await room.save();
-        }
-
         io.to(roomCode).emit('user_left', {
-          userId: user.userId,
-          username: user.username,
-          role: user.role,
-          message: `${user.username} (${user.role}) left the room`,
-          timestamp: new Date(),
+            userId: user.userId,
+            username: user.username,
+            role: user.role,
+            message: `${user.username} (${user.role}) left the room`,
+            timestamp: new Date(),
         });
 
         console.log(`👋 ${user.username} (${user.role}) left room: ${roomCode}`);
-      } catch (err) {
+    } catch (err) {
         console.error('❌ Error leaving room:', err);
-      }
-    });
+    }
+});
 
     // ========================================
     // SEND MESSAGE EVENT - WITH NOTIFICATION LOGIC
