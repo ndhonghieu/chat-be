@@ -1,149 +1,162 @@
-// src/apps/sockets/chatSocket.js
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
-import { checkRoomAccess } from './../lib/roomAccess';
+import { checkRoomAccess } from '../lib/roomAccess.js';
+
+// ========================================
+// GLOBAL TRACKING MAPS
+// ========================================
+const onlineUsers = new Map(); // userId -> Set of socketIds (support multiple tabs)
+const activeRooms = new Map(); // socketId -> Set of roomCodes (per socket tracking)
+const typingTimeouts = new Map(); // "userId:roomCode" -> timeoutId
+
+// ========================================
+// CONSTANTS
+// ========================================
+const TYPING_TIMEOUT_MS = 5000; // 5s auto-stop typing
 
 export const registerChatEvents = (io) => {
   io.on('connection', (socket) => {
     console.log(`✅ User connected: ${socket.user.username} (${socket.user.role}) - ${socket.id}`);
 
-    socket.join(`user:${socket.user.userId}`);
+    const userId = socket.user.userId;
 
     // ========================================
-    // JOIN ROOM EVENT - Dùng chung cho tenant/staff/host
+    // ✅ TRACK ONLINE USER - SUPPORT MULTIPLE TABS
+    // ========================================
+    if (!onlineUsers.has(userId)) {
+      onlineUsers.set(userId, new Set());
+    }
+    onlineUsers.get(userId).add(socket.id);
+
+    socket.join(`user:${userId}`);
+
+    // Broadcast user online (only if first connection)
+    if (onlineUsers.get(userId).size === 1) {
+      socket.broadcast.emit('user_online', {
+        userId,
+        username: socket.user.username,
+        role: socket.user.role,
+        timestamp: new Date(),
+      });
+    }
+
+    console.log(
+      `👤 User ${socket.user.username} online with ${onlineUsers.get(userId).size} tab(s)`,
+    );
+
+    // ========================================
+    // JOIN ROOM EVENT
     // ========================================
     socket.on('join_room', async (roomCode) => {
       try {
         const user = socket.user;
 
         if (!roomCode) {
-          return socket.emit('error_message', { event: 'join_room', message: 'roomCode is required' });
+          return socket.emit('error_message', {
+            event: 'join_room',
+            message: 'roomCode is required',
+          });
         }
 
         const access = await checkRoomAccess(roomCode, user);
         if (!access.allowed) {
           return socket.emit('error_message', { event: 'join_room', message: access.reason });
         }
-        // kiểm tra room tồn tại
+
         const room = await Room.findOne({ roomCode });
         if (!room) {
           return socket.emit('error_message', { event: 'join_room', message: 'Room not found' });
         }
 
-
         const userRole = user.role;
-        const userId = user.userId;
-
-        // ========================================
-        // ✅ LOGIC PHÂN QUYỀN THEO ROLE
-        // ========================================
-
-        // Check if user is already a participant
         const isParticipant = room.participants.some(
           (p) => p.userId.toString() === userId.toString(),
         );
 
+        // Logic phân quyền theo role
         if (userRole === 'host') {
-          // 🎯 HOST: Có quyền join vào mọi room để hỗ trợ
           if (!isParticipant) {
-            // ✅ Tự động thêm Host vào participants
-            room.participants.push({
-              userId: userId,
-              role: 'host',
-            });
+            room.participants.push({ userId, role: 'host' });
             await room.save();
-            console.log(`👑 Host ${socket.user.username} auto-added to room ${roomId}`);
+            console.log(`👑 Host ${user.username} auto-added to room ${roomCode}`);
           }
         } else if (userRole === 'staff') {
-          // 💼 STAFF: Có thể join vào room nếu chưa có staff khác
           if (!isParticipant) {
-            // Kiểm tra xem room đã có staff chưa
             const hasStaff = room.participants.some((p) => p.role === 'staff');
-
             if (hasStaff) {
-              return socket.emit('error', {
+              return socket.emit('error_message', {
                 event: 'join_room',
                 message: 'Room already has a staff member',
               });
             }
-
-            // Kiểm tra room đã full chưa (max 3 người)
             if (room.participants.length >= 3) {
-              return socket.emit('error', {
+              return socket.emit('error_message', {
                 event: 'join_room',
                 message: 'Room is full (maximum 3 participants)',
               });
             }
-
-            // ✅ Tự động thêm Staff vào participants
-            room.participants.push({
-              userId: userId,
-              role: 'staff',
-            });
+            room.participants.push({ userId, role: 'staff' });
             await room.save();
-            console.log(`💼 Staff ${socket.user.username} auto-added to room ${roomId}`);
+            console.log(`💼 Staff ${user.username} auto-added to room ${roomCode}`);
           }
         } else {
-          // 👤 TENANT: Phải có trong participants mới được join
           if (!isParticipant) {
-            return socket.emit('error', {
+            return socket.emit('error_message', {
               event: 'join_room',
               message: 'You are not a participant of this room',
             });
           }
         }
 
-        // ✅ Join room
-        socket.join(roomId);
+        // Join room
+        socket.join(roomCode);
 
-        // ========================================
-        // ✅ PHÂN BIỆT NOTIFICATION THEO ROLE
-        // ========================================
+        // ✅ TRACK ACTIVE ROOM PER SOCKET (not per user)
+        if (!activeRooms.has(socket.id)) {
+          activeRooms.set(socket.id, new Set());
+        }
+        activeRooms.get(socket.id).add(roomCode);
+        console.log(`👁️ Socket ${socket.id} is now viewing room ${roomCode}`);
+
+        // Broadcast notifications
         if (userRole === 'host') {
-          // 🎯 Host join → Broadcast thông báo đặc biệt
-          socket.to(roomId).emit('host_joined', {
-            userId: socket.user.userId,
-            username: socket.user.username,
-            message: `${socket.user.username} (Host) đã tham gia để hỗ trợ`,
-            roomId,
+          socket.to(roomCode).emit('host_joined', {
+            userId,
+            username: user.username,
+            message: `${user.username} (Host) đã tham gia để hỗ trợ`,
+            roomCode,
             timestamp: new Date(),
           });
-
-          console.log(`👑 HOST ${socket.user.username} joined room: ${roomId}`);
+          console.log(`👑 HOST ${user.username} joined room: ${roomCode}`);
         } else if (userRole === 'staff') {
-          // 💼 Staff join → Thông báo staff đã vào hỗ trợ
-          socket.to(roomId).emit('staff_joined', {
-            userId: socket.user.userId,
-            username: socket.user.username,
-            message: `${socket.user.username} (Staff) đã vào hỗ trợ`,
-            roomId,
+          socket.to(roomCode).emit('staff_joined', {
+            userId,
+            username: user.username,
+            message: `${user.username} (Staff) đã vào hỗ trợ`,
+            roomCode,
             timestamp: new Date(),
           });
-
-          console.log(`💼 STAFF ${socket.user.username} joined room: ${roomId}`);
+          console.log(`💼 STAFF ${user.username} joined room: ${roomCode}`);
         } else {
-          // 👤 Tenant join → Thông báo bình thường
-          socket.to(roomId).emit('user_joined', {
-            userId: socket.user.userId,
-            username: socket.user.username,
+          socket.to(roomCode).emit('user_joined', {
+            userId,
+            username: user.username,
             role: userRole,
-            roomId,
+            roomCode,
             timestamp: new Date(),
           });
-
-          console.log(`👤 ${socket.user.username} (${userRole}) joined room: ${roomId}`);
+          console.log(`👤 ${user.username} (${userRole}) joined room: ${roomCode}`);
         }
 
-        // ✅ Confirm về client đã join thành công
         socket.emit('room_joined', {
-          roomId,
+          roomCode,
           message: 'Successfully joined room',
           participants: room.participants.length,
           role: userRole,
         });
       } catch (error) {
         console.error('❌ Error joining room:', error);
-        socket.emit('error', {
+        socket.emit('error_message', {
           event: 'join_room',
           message: 'Failed to join room',
         });
@@ -156,13 +169,30 @@ export const registerChatEvents = (io) => {
     socket.on('leave_room', async (roomCode) => {
       try {
         if (!roomCode) return;
+
         socket.leave(roomCode);
+
+        // ✅ REMOVE FROM ACTIVE ROOMS (per socket)
+        if (activeRooms.has(socket.id)) {
+          activeRooms.get(socket.id).delete(roomCode);
+          if (activeRooms.get(socket.id).size === 0) {
+            activeRooms.delete(socket.id);
+          }
+        }
+        console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
+
+        // ✅ CLEAR TYPING TIMEOUT
+        const typingKey = `${userId}:${roomCode}`;
+        if (typingTimeouts.has(typingKey)) {
+          clearTimeout(typingTimeouts.get(typingKey));
+          typingTimeouts.delete(typingKey);
+        }
 
         const user = socket.user;
         const room = await Room.findOne({ roomCode });
         if (room) {
           room.participants = room.participants.filter(
-            (p) => p.userId.toString() !== user.userId.toString()
+            (p) => p.userId.toString() !== user.userId.toString(),
           );
           await room.save();
         }
@@ -181,91 +211,330 @@ export const registerChatEvents = (io) => {
       }
     });
 
-    // Handle send message
+    // ========================================
+    // SEND MESSAGE EVENT - WITH NOTIFICATION LOGIC
+    // ========================================
     socket.on('send_message', async (data) => {
       try {
-        const { roomCode, content, user } = data;
+        const { roomCode, content } = data;
+        const senderId = socket.user.userId;
 
-        if (!roomCode || !content || !user?.userId) {
-          return socket.emit("error_message", { message: "Invalid message payload" });
+        if (!roomCode || !content) {
+          return socket.emit('error_message', { message: 'Invalid message payload' });
         }
 
         // Xác thực quyền truy cập phòng
-        const access = await checkRoomAccess(roomCode, user);
+        const access = await checkRoomAccess(roomCode, socket.user);
         if (!access.allowed) {
-          return socket.emit("error_message", { message: access.reason || "Access denied" });
+          return socket.emit('error_message', { message: access.reason || 'Access denied' });
         }
 
         // Lưu message vào DB
         const message = await Message.create({
           roomCode,
-          senderId: user.userId,
+          senderId,
           content,
-          type: "text"
+          type: 'text',
+          isSeen: false,
         });
 
-        // Broadcast message đến tất cả trong room
-        io.to(roomCode).emit("new_message", {
-          _id: message._id,
+        await message.populate('senderId', 'username email role');
+
+        const messageData = {
+          messageId: message._id.toString(),
           roomCode,
-          senderId: user.userId,
+          senderId,
           content,
-          createdAt: message.createdAt,
-        });
+          sender: {
+            userId: message.senderId._id.toString(),
+            username: message.senderId.username,
+            email: message.senderId.email,
+            role: message.senderId.role,
+          },
+          timestamp: message.createdAt,
+          isSeen: false,
+        };
 
-        // Phản hồi cho sender
-        socket.emit("message_sent", { success: true, messageId: message._id });
+        // ========================================
+        // ✅ IMPROVED NOTIFICATION LOGIC
+        // ========================================
+        const room = await Room.findOne({ roomCode });
+
+        if (room) {
+          room.participants.forEach((participant) => {
+            const recipientId = participant.userId.toString();
+
+            // Skip người gửi
+            if (recipientId === senderId.toString()) return;
+
+            // ✅ Check user có online không (any tab)
+            const recipientSockets = onlineUsers.get(recipientId);
+            if (!recipientSockets || recipientSockets.size === 0) {
+              console.log(`🔵 User ${recipientId} is offline, skipping notification`);
+              return;
+            }
+
+            // ✅ Check user có đang xem chat trong BẤT KỲ tab nào không
+            let isViewingInAnyTab = false;
+            for (const socketId of recipientSockets) {
+              if (activeRooms.has(socketId) && activeRooms.get(socketId).has(roomCode)) {
+                isViewingInAnyTab = true;
+                break;
+              }
+            }
+
+            if (isViewingInAnyTab) {
+              console.log(`👁️ User ${recipientId} is viewing chat in at least one tab, no popup`);
+              return;
+            }
+
+            // ✅ Emit notification đến TẤT CẢ tabs của user
+            io.to(`user:${recipientId}`).emit('new_message_notification', {
+              roomCode,
+              messageId: message._id.toString(),
+              sender: {
+                userId: message.senderId._id.toString(),
+                username: message.senderId.username,
+                role: message.senderId.role,
+              },
+              preview: content.substring(0, 50) + (content.length > 50 ? '...' : ''),
+              timestamp: message.createdAt,
+            });
+
+            console.log(
+              `🔔 Notification sent to user ${recipientId} (${recipientSockets.size} tab(s))`,
+            );
+          });
+        }
+
+        // Broadcast message to room
+        io.to(roomCode).emit('new_message', messageData);
+
+        socket.emit('message_sent', { success: true, messageId: message._id });
+
+        console.log(`💬 Message from ${socket.user.username} in room ${roomCode} saved to DB`);
       } catch (error) {
         console.error('❌ Error sending message:', error);
-        socket.emit("error", {
-          event: 'send_message',
-          message: 'Failed to send message',
-        });
+        socket.emit('error_message', { message: 'Failed to send message' });
       }
     });
 
-
     // ========================================
-    // TYPING INDICATORS
+    // ✅ IMPROVED MARK AS SEEN EVENT
     // ========================================
-    socket.on('typing', (roomId) => {
-      if (!roomId) return;
+    socket.on('mark_as_seen', async (data) => {
+      try {
+        const { roomCode, messageIds } = data;
 
-      socket.to(roomId).emit('user_typing', {
-        userId: socket.user.userId,
-        username: socket.user.username,
-        role: socket.user.role,
-        roomId,
-      });
+        if (!roomCode || !messageIds || !Array.isArray(messageIds)) {
+          return socket.emit('error_message', {
+            message: 'roomCode and messageIds array are required',
+          });
+        }
+
+        // ✅ 1. CHECK USER ACCESS TO ROOM
+        const room = await Room.findOne({ roomCode });
+        if (!room) {
+          return socket.emit('error_message', { message: 'Room not found' });
+        }
+
+        const isParticipant = room.participants.some(
+          (p) => p.userId.toString() === userId.toString(),
+        );
+
+        if (!isParticipant) {
+          return socket.emit('error_message', {
+            message: 'You are not a participant of this room',
+          });
+        }
+
+        // ✅ 2. UPDATE MESSAGES - CHỈ THÊM VÀO seenBy
+        const result = await Message.updateMany(
+          {
+            _id: { $in: messageIds },
+            roomCode,
+            senderId: { $ne: userId },
+          },
+          {
+            $addToSet: {
+              seenBy: {
+                userId,
+                seenAt: new Date(),
+              },
+            },
+          },
+        );
+
+        // ✅ 3. CHECK XEM TẤT CẢ PARTICIPANTS ĐÃ SEEN CHƯA
+        const updatedMessages = await Message.find({
+          _id: { $in: messageIds },
+          roomCode,
+        });
+
+        const fullySeenMessageIds = [];
+        const participantIds = room.participants
+          .filter((p) => p.userId.toString() !== updatedMessages[0]?.senderId?.toString())
+          .map((p) => p.userId.toString());
+
+        updatedMessages.forEach((msg) => {
+          const seenByIds = msg.seenBy.map((s) => s.userId.toString());
+          const allSeen = participantIds.every((pId) => seenByIds.includes(pId));
+
+          if (allSeen && !msg.isSeen) {
+            fullySeenMessageIds.push(msg._id);
+          }
+        });
+
+        // Set isSeen: true cho messages đã được tất cả seen
+        if (fullySeenMessageIds.length > 0) {
+          await Message.updateMany({ _id: { $in: fullySeenMessageIds } }, { isSeen: true });
+        }
+
+        // ✅ 4. BROADCAST TO ROOM
+        io.to(roomCode).emit('messages_seen', {
+          roomCode,
+          messageIds,
+          seenBy: {
+            userId,
+            username: socket.user.username,
+            seenAt: new Date(),
+          },
+          fullySeenMessageIds,
+        });
+
+        console.log(`✔✔ ${messageIds.length} messages marked as seen by ${socket.user.username}`);
+        if (fullySeenMessageIds.length > 0) {
+          console.log(`✔✔ ${fullySeenMessageIds.length} messages fully seen by all participants`);
+        }
+      } catch (error) {
+        console.error('❌ Error marking messages as seen:', error);
+        socket.emit('error_message', { message: 'Failed to mark messages as seen' });
+      }
     });
 
-    socket.on('stop_typing', (roomId) => {
-      if (!roomId) return;
+    // ========================================
+    // ✅ IMPROVED TYPING INDICATORS
+    // ========================================
+    socket.on('typing', async (roomCode) => {
+      try {
+        if (!roomCode) {
+          return socket.emit('error_message', { message: 'roomCode is required' });
+        }
 
-      socket.to(roomId).emit('user_stop_typing', {
-        userId: socket.user.userId,
-        roomId,
-      });
+        // ✅ 1. CHECK USER ACCESS TO ROOM
+        const access = await checkRoomAccess(roomCode, socket.user);
+        if (!access.allowed) {
+          return socket.emit('error_message', {
+            event: 'typing',
+            message: 'You do not have access to this room',
+          });
+        }
+
+        // ✅ 2. CHECK USER HAS JOINED ROOM
+        if (!activeRooms.has(socket.id) || !activeRooms.get(socket.id).has(roomCode)) {
+          return socket.emit('error_message', {
+            event: 'typing',
+            message: 'You must join the room first',
+          });
+        }
+
+        // ✅ 3. CLEAR PREVIOUS TIMEOUT
+        const typingKey = `${userId}:${roomCode}`;
+        if (typingTimeouts.has(typingKey)) {
+          clearTimeout(typingTimeouts.get(typingKey));
+        }
+
+        // ✅ 4. SET AUTO-STOP TIMEOUT
+        const timeoutId = setTimeout(() => {
+          socket.to(roomCode).emit('user_stop_typing', {
+            userId: socket.user.userId,
+            roomCode,
+          });
+          typingTimeouts.delete(typingKey);
+          console.log(`⏱️ Auto-stopped typing for ${socket.user.username} in ${roomCode}`);
+        }, TYPING_TIMEOUT_MS);
+
+        typingTimeouts.set(typingKey, timeoutId);
+
+        // ✅ 5. BROADCAST TYPING
+        socket.to(roomCode).emit('user_typing', {
+          userId: socket.user.userId,
+          username: socket.user.username,
+          role: socket.user.role,
+          roomCode,
+        });
+
+        console.log(`⌨️ ${socket.user.username} is typing in ${roomCode}`);
+      } catch (error) {
+        console.error('❌ Error handling typing event:', error);
+        socket.emit('error_message', { message: 'Failed to send typing indicator' });
+      }
+    });
+
+    socket.on('stop_typing', async (roomCode) => {
+      try {
+        if (!roomCode) return;
+
+        const typingKey = `${userId}:${roomCode}`;
+        if (typingTimeouts.has(typingKey)) {
+          clearTimeout(typingTimeouts.get(typingKey));
+          typingTimeouts.delete(typingKey);
+        }
+
+        socket.to(roomCode).emit('user_stop_typing', {
+          userId: socket.user.userId,
+          roomCode,
+        });
+
+        console.log(`⌨️ ${socket.user.username} stopped typing in ${roomCode}`);
+      } catch (error) {
+        console.error('❌ Error handling stop_typing event:', error);
+      }
     });
 
     // ========================================
     // DISCONNECT EVENT
     // ========================================
     socket.on('disconnect', (reason) => {
-      console.log(`❌ ${socket.user.username} (${socket.user.role}) disconnected: ${reason}`);
+      if (onlineUsers.has(userId)) {
+        onlineUsers.get(userId).delete(socket.id);
 
-      socket.broadcast.emit('user_status_changed', {
-        userId: socket.user.userId,
-        username: socket.user.username,
-        role: socket.user.role,
-        status: 'offline',
-        timestamp: new Date(),
+        if (onlineUsers.get(userId).size === 0) {
+          onlineUsers.delete(userId);
+
+          socket.broadcast.emit('user_offline', {
+            userId: socket.user.userId,
+            username: socket.user.username,
+            role: socket.user.role,
+            timestamp: new Date(),
+          });
+
+          socket.broadcast.emit('user_status_changed', {
+            userId: socket.user.userId,
+            username: socket.user.username,
+            role: socket.user.role,
+            status: 'offline',
+            timestamp: new Date(),
+          });
+        }
+      }
+
+      if (activeRooms.has(socket.id)) {
+        activeRooms.delete(socket.id);
+      }
+
+      typingTimeouts.forEach((timeoutId, key) => {
+        if (key.startsWith(`${userId}:`)) {
+          clearTimeout(timeoutId);
+          typingTimeouts.delete(key);
+        }
       });
+
+      const remainingTabs = onlineUsers.has(userId) ? onlineUsers.get(userId).size : 0;
+      console.log(`❌ ${socket.user.username} disconnected: ${reason}`);
+      console.log(`👤 User has ${remainingTabs} remaining tab(s)`);
     });
 
-    // ========================================
-    // ERROR HANDLER
-    // ========================================
     socket.on('error', (error) => {
       console.error(`⚠️ Socket error for ${socket.user.username}:`, error);
     });

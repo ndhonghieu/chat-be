@@ -1,4 +1,3 @@
-// src/apps/models/Message.js
 import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema(
@@ -44,16 +43,29 @@ const messageSchema = new mongoose.Schema(
       },
     ],
   },
-  { timestamps: true, },
+  { timestamps: true },
 );
 
 // ========================================
-// INDEXES để tối ưu query
+// ✅ FIXED INDEXES - Dùng roomCode thay vì roomId
 // ========================================
-// Query messages theo room, sort theo thời gian
-messageSchema.index({ roomId: 1, createdAt: -1 });
+messageSchema.index({ roomCode: 1, createdAt: -1 });
+messageSchema.index({ roomCode: 1, senderId: 1, isSeen: 1 });
+messageSchema.index({ roomCode: 1, senderId: 1 });
+messageSchema.index({ 'seenBy.userId': 1 });
 
-// Query messages chưa seen của 1 user
-messageSchema.index({ roomId: 1, isSeen: 1 });
+// ========================================
+// HELPER METHODS
+// ========================================
+messageSchema.methods.isSeenByUser = function (userId) {
+  return this.seenBy.some((s) => s.userId.toString() === userId.toString());
+};
+
+messageSchema.methods.getSeenByUsers = function () {
+  return this.seenBy.map((s) => ({
+    userId: s.userId,
+    seenAt: s.seenAt,
+  }));
+};
 
 export const Message = mongoose.model('Message', messageSchema);

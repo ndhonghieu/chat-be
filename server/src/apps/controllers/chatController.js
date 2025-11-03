@@ -2,10 +2,11 @@
 import mongoose from 'mongoose';
 import { Room } from '../models/Room.js';
 import { User } from '../models/User.js';
+import { Message } from '../models/Message.js';
 
 /**
  * POST /api/chat/room
- * Tạo room mới 
+ * Tạo room mới
  */
 export const createRoom = async (req, res) => {
   try {
@@ -17,114 +18,112 @@ export const createRoom = async (req, res) => {
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
+    // ✅ FIX: Khai báo đúng
     let newParticipants = [];
     let assignedStaff = null;
-    let message = "";
+    let message = '';
+    let availableStaff = [];
 
-    // Tenant tạo phòng
-    if (role === "tenant" && userId) {
-      // Tìm staff có workday là hôm nay
+    // TENANT
+    if (role === 'tenant' && userId) {
       availableStaff = await User.find({
         role: 'staff',
         status: 'available',
-        workday: {
-          $gte: startOfDay, $lte: endOfDay
-        },
-      })
+        workday: { $gte: startOfDay, $lte: endOfDay },
+      });
 
       assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
 
-      // Xác định participants
-      const newParticipants = [
-        { userId: new mongoose.Types.ObjectId(userId), role },
-      ];
+      newParticipants.push({
+        userId: new mongoose.Types.ObjectId(userId),
+        role,
+      });
 
       if (assignedStaff) {
         newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
         message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
       } else {
-        message = "Room created, waiting for available staff";
+        message = 'Room created, waiting for available staff';
       }
     }
-    // Guest tạo phòng
-    else if (!userId && role === "tenant") {
-      // Tạo userId ngẫu nhiên
+    // GUEST
+    else if (!userId && role === 'tenant') {
       const randomUserId = new mongoose.Types.ObjectId();
       newParticipants.push({
         userId: randomUserId,
-        role: "tenant",
-        isGuest: true
+        role: 'tenant',
+        isGuest: true,
       });
 
-      const availableStaff = await User.find({
-        role: "staff",
-        status: "available",
+      availableStaff = await User.find({
+        role: 'staff',
+        status: 'available',
         workday: { $gte: startOfDay, $lte: endOfDay },
       });
 
       if (availableStaff.length > 0) {
         assignedStaff = availableStaff[0];
-        newParticipants.push({ userId: assignedStaff._id, role: "staff" });
+        newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
         message = `Guest room created and staff (${assignedStaff.name}) assigned successfully`;
       } else {
-        message = "Guest room created, waiting for available staff";
+        message = 'Guest room created, waiting for available staff';
       }
     }
-    // Staff tạo phòng
-    else if (role === "staff") {
-      // Nhận participants từ req.body để biết muốn mời ai
+    // STAFF
+    else if (role === 'staff') {
       const invitedUsers = await User.find({
         _id: { $in: participants },
-        role: { $in: ["tenant", "host"] },
+        role: { $in: ['tenant', 'host'] },
       });
 
       if (invitedUsers.length === 0) {
         return res.status(400).json({
           success: false,
-          message: "No valid tenant or host to add to the room",
+          message: 'No valid tenant or host to add to the room',
         });
       }
 
-      invitedUsers.forEach(u => {
+      invitedUsers.forEach((u) => {
         newParticipants.push({ userId: u._id, role: u.role });
       });
 
+      newParticipants.push({ userId: new mongoose.Types.ObjectId(userId), role: 'staff' });
       message = `Room created with ${invitedUsers.length} participant(s) added.`;
     }
-    // Host tạo phòng
-    else if (role === "host") {
-      const availableStaff = await User.find({
-        role: "staff",
-        status: "available",
+    // HOST
+    else if (role === 'host') {
+      availableStaff = await User.find({
+        role: 'staff',
+        status: 'available',
         workday: { $gte: startOfDay, $lte: endOfDay },
       });
 
+      newParticipants.push({ userId: new mongoose.Types.ObjectId(userId), role: 'host' });
+
       if (availableStaff.length > 0) {
         assignedStaff = availableStaff[0];
-        newParticipants.push({ userId: assignedStaff._id, role: "staff" });
+        newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
         message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
       } else {
-        message = "Room created, waiting for available staff";
+        message = 'Room created, waiting for available staff';
       }
     }
-    // Validate: Không cho tạo room > 3 người
+
     if (newParticipants.length > 3) {
       return res.status(400).json({
         success: false,
-        message: 'Room cannot have more than 3 participants (max: Tenant + Staff + Host)',
+        message: 'Room cannot have more than 3 participants',
       });
     }
 
-    // Create room
-    const roomCode = `ROOM-${Date.now()}`; // Sinh roomCode (unique)
+    const roomCode = `ROOM-${Date.now()}`;
     const room = await Room.create({
       roomCode,
       participants: newParticipants,
-      createdBy: userId,
-      status: assignedStaff ? "active" : "waiting"
+      createdBy: userId || newParticipants[0].userId,
+      status: assignedStaff ? 'active' : 'waiting',
     });
 
-    // update staff status to 'busy'
     if (assignedStaff) {
       await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
     }
@@ -226,11 +225,11 @@ export const getRoomInfo = async (req, res) => {
     // ✅ Xử lý createdBy null
     const createdByData = room.createdBy
       ? {
-        userId: room.createdBy._id,
-        username: room.createdBy.username,
-        email: room.createdBy.email,
-        role: room.createdBy.role,
-      }
+          userId: room.createdBy._id,
+          username: room.createdBy.username,
+          email: room.createdBy.email,
+          role: room.createdBy.role,
+        }
       : null;
 
     // ✅ Xử lý participants với null check
@@ -282,79 +281,81 @@ export const getUserRooms = async (req, res) => {
     const user = req.user;
     const userId = user.userId || user._id;
     const role = user.role;
-
-    // ========================================
-    // ✅ FIX 1: Convert userId sang ObjectId
-    // ========================================
     const userObjectId = new mongoose.Types.ObjectId(userId);
 
-    // Query khác nhau theo role
-    let query;
-
-    // ========================================
-    // ✅ FIX 2: Logic phân quyền ĐÚNG - Chỉ check userId trong participants
-    // ========================================
-    console.log('🔍 getUserRooms Debug:');
-    console.log('  - userId:', userId);
-    console.log('  - userObjectId:', userObjectId);
-    console.log('  - role:', role);
-
-    // ✅ VALIDATE ROLE trước khi query
     if (!role || !['host', 'staff', 'tenant'].includes(role)) {
-      console.log('  ❌ Invalid role detected:', role);
       return res.status(403).json({
         success: false,
         message: 'Invalid user role',
       });
     }
 
-    // ✅ XÁC ĐỊNH QUERY theo role
+    let query;
     if (role === 'host') {
-      // 👑 HOST: Xem tất cả rooms
       query = {};
-      console.log('  - Query type: HOST (all rooms)');
     } else {
-      // 💼 STAFF & 👤 TENANT: Chỉ xem rooms có userId của mình trong participants
-      // KHÔNG quan tâm role trong participants, chỉ check userId
       query = {
         'participants.userId': userObjectId,
       };
-      console.log(`  - Query type: ${role.toUpperCase()} (rooms with userId only)`);
     }
-
-    console.log('  - Final query:', JSON.stringify(query));
 
     const rooms = await Room.find(query)
       .populate('participants.userId', 'username email role')
       .populate('createdBy', 'username email role')
-      .sort({ updatedAt: -1 }); // Mới nhất trước
+      .sort({ updatedAt: -1 });
 
-    console.log('  - Rooms found:', rooms.length);
+    const roomsData = await Promise.all(
+      rooms.map(async (room) => {
+        const participantCount = room.participants.length;
 
-    const roomsData = rooms.map((room) => {
-      const participantCount = room.participants.length;
-      const roles = room.participants.map((p) => p.role);
+        let chatType = 'unknown';
+        if (participantCount === 1) chatType = 'waiting';
+        else if (participantCount === 2) chatType = '1-1';
+        else if (participantCount === 3) chatType = 'group';
 
-      let chatType = 'unknown';
-      if (participantCount === 1) chatType = 'waiting';
-      else if (participantCount === 2) chatType = '1-1';
-      else if (participantCount === 3) chatType = 'group';
+        // ✅ FIX: Đếm unread dựa vào seenBy
+        const unreadCount = await Message.countDocuments({
+          roomCode: room.roomCode,
+          senderId: { $ne: userObjectId },
+          'seenBy.userId': { $ne: userObjectId },
+        });
 
-      return {
-        roomCode: room.roomCode,
-        chatType,
-        participantCount,
-        participants: room.participants
-          .filter((p) => p.userId && p.userId._id)
-          .map((p) => ({
-            userId: p.userId._id,
-            username: p.userId.username,
-            role: p.role,
-          })),
-        createdAt: room.createdAt,
-        updatedAt: room.updatedAt,
-      };
-    });
+        const lastMessage = await Message.findOne({
+          roomCode: room.roomCode,
+        })
+          .sort({ createdAt: -1 })
+          .populate('senderId', 'username role')
+          .lean();
+
+        return {
+          roomCode: room.roomCode,
+          chatType,
+          participantCount,
+          unreadCount,
+          lastMessage: lastMessage
+            ? {
+                content:
+                  lastMessage.content.substring(0, 50) +
+                  (lastMessage.content.length > 50 ? '...' : ''),
+                sender: {
+                  username: lastMessage.senderId?.username || 'Unknown',
+                  role: lastMessage.senderId?.role || 'tenant',
+                },
+                timestamp: lastMessage.createdAt,
+              }
+            : null,
+          participants: room.participants
+            .filter((p) => p.userId && p.userId._id)
+            .map((p) => ({
+              userId: p.userId._id,
+              username: p.userId.username,
+              role: p.role,
+            })),
+          createdAt: room.createdAt,
+          updatedAt: room.updatedAt,
+        };
+      }),
+    );
 
     return res.status(200).json({
       success: true,
