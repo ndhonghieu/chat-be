@@ -2,9 +2,18 @@ import './App.css';
 import { useEffect, useState } from 'react';
 import { io } from "socket.io-client";
 
+//  THAY THẾ CHUỖI  ACCESS TOKEN  (Dán Token vào đây)
+const TEMP_ACCESS_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2OTA1ZjJiMzI5ZDcyODVmNzcxN2ZiMjYiLCJlbWFpbCI6InRlbmFudEBleGFtcGxlLmNvbSIsInVzZXJuYW1lIjoidGVuYW50X3VzZXIiLCJyb2xlIjoidGVuYW50IiwiaWF0IjoxNzYxOTk4ODM2LCJleHAiOjE3NjE5OTk3MzZ9.64kpfaJg6_-HJh-40qfpopaI2L6m0vckktmbTLhACJY";
+
+// Khởi tạo Socket.IO, truyền token qua tham số auth
 export const socket = io("http://localhost:4000", {
-  transports: ["websocket"],
+    transports: ["websocket"],
+    auth: { // THÊM THAM SỐ AUTH VỚI TOKEN
+        token: TEMP_ACCESS_TOKEN 
+    }
 });
+
+
 
 function App() {
   const [socketId, setSocketId] = useState("");
