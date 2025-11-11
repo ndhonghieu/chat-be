@@ -7,17 +7,18 @@ import {
   getUnreadCount,
 } from '../apps/controllers/messageController.js';
 import { createRoom, getRoomInfo, getUserRooms } from '../apps/controllers/chatController.js';
+import { authOrGuest } from '../apps/middlewares/authOrGuest.js';
 
 const router = express.Router();
 
-// POST /api/chat/room - Tạo room mới (chỉ Tenant)
-router.post('/room', authenticate, createRoom);
+// POST /api/chat/room - Tạo room mới
+router.post('/room', authOrGuest, createRoom);
 
 // GET /api/chat/rooms - Lấy danh sách rooms của user
 router.get('/rooms', authenticate, getUserRooms);
 
 // GET /api/chat/room/:roomId - Lấy thông tin room (sau khi join qua Socket)
-router.get('/room/:roomId', authenticate, getRoomInfo);
+router.get('/room/:roomId', authOrGuest, getRoomInfo);
 
 // GET /api/chat/room/:roomId/messages - Lấy lịch sử tin nhắn
 router.get('/room/:roomId/messages', authenticate, getMessagesByRoomId);

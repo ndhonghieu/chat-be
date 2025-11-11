@@ -11,21 +11,21 @@ import { Message } from '../models/Message.js';
 export const createRoom = async (req, res) => {
   try {
     const { participants = [] } = req.body;
-    const { userId, role } = req.user || {};
+    const { userId, role, isGuest } = req.user || {};
 
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
-    // ✅ FIX: Khai báo đúng
+    // Khởi tạo biến logic
     let newParticipants = [];
     let assignedStaff = null;
     let message = '';
     let availableStaff = [];
 
     // TENANT
-    if (role === 'tenant' && userId) {
+    if (role === 'tenant' && userId && !isGuest) {
       availableStaff = await User.find({
         role: 'staff',
         status: 'available',
@@ -36,7 +36,7 @@ export const createRoom = async (req, res) => {
 
       newParticipants.push({
         userId: new mongoose.Types.ObjectId(userId),
-        role,
+        role: 'tenant',
       });
 
       if (assignedStaff) {
@@ -47,7 +47,7 @@ export const createRoom = async (req, res) => {
       }
     }
     // GUEST
-    else if (!userId && role === 'tenant') {
+    else if (role === 'tenant' && isGuest) {
       const randomUserId = new mongoose.Types.ObjectId();
       newParticipants.push({
         userId: randomUserId,
@@ -107,6 +107,13 @@ export const createRoom = async (req, res) => {
       } else {
         message = 'Room created, waiting for available staff';
       }
+    }
+
+    if (newParticipants.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid request or unsupported role for creating room',
+      });
     }
 
     if (newParticipants.length > 3) {
@@ -225,11 +232,11 @@ export const getRoomInfo = async (req, res) => {
     // ✅ Xử lý createdBy null
     const createdByData = room.createdBy
       ? {
-          userId: room.createdBy._id,
-          username: room.createdBy.username,
-          email: room.createdBy.email,
-          role: room.createdBy.role,
-        }
+        userId: room.createdBy._id,
+        username: room.createdBy.username,
+        email: room.createdBy.email,
+        role: room.createdBy.role,
+      }
       : null;
 
     // ✅ Xử lý participants với null check
@@ -334,15 +341,15 @@ export const getUserRooms = async (req, res) => {
           unreadCount,
           lastMessage: lastMessage
             ? {
-                content:
-                  lastMessage.content.substring(0, 50) +
-                  (lastMessage.content.length > 50 ? '...' : ''),
-                sender: {
-                  username: lastMessage.senderId?.username || 'Unknown',
-                  role: lastMessage.senderId?.role || 'tenant',
-                },
-                timestamp: lastMessage.createdAt,
-              }
+              content:
+                lastMessage.content.substring(0, 50) +
+                (lastMessage.content.length > 50 ? '...' : ''),
+              sender: {
+                username: lastMessage.senderId?.username || 'Unknown',
+                role: lastMessage.senderId?.role || 'tenant',
+              },
+              timestamp: lastMessage.createdAt,
+            }
             : null,
           participants: room.participants
             .filter((p) => p.userId && p.userId._id)
