@@ -42,7 +42,6 @@ export const getMessagesByRoomId = async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit) || 20, 100);
     const skip = (page - 1) * limit;
 
-    // ✅ FIX: Dùng roomCode
     const [messages, totalMessages] = await Promise.all([
       Message.find({ roomCode: roomId })
         .sort({ createdAt: -1 })
@@ -386,17 +385,17 @@ export const getUnreadCount = async (req, res) => {
         unreadCount,
         lastUnreadMessage: lastUnreadMessage
           ? {
-              messageId: lastUnreadMessage._id,
-              content:
-                lastUnreadMessage.content.substring(0, 50) +
-                (lastUnreadMessage.content.length > 50 ? '...' : ''),
-              sender: {
-                userId: lastUnreadMessage.senderId._id,
-                username: lastUnreadMessage.senderId.username,
-                role: lastUnreadMessage.senderId.role,
-              },
-              timestamp: lastUnreadMessage.createdAt,
-            }
+            messageId: lastUnreadMessage._id,
+            content:
+              lastUnreadMessage.content.substring(0, 50) +
+              (lastUnreadMessage.content.length > 50 ? '...' : ''),
+            sender: {
+              userId: lastUnreadMessage.senderId._id,
+              username: lastUnreadMessage.senderId.username,
+              role: lastUnreadMessage.senderId.role,
+            },
+            timestamp: lastUnreadMessage.createdAt,
+          }
           : null,
       },
     });

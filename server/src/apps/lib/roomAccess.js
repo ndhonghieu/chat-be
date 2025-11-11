@@ -1,19 +1,26 @@
 import { Room } from "../models/Room.js";
 
-export const checkRoomAccess = async (roomCode, user) => {
+export const checkRoomAccess = async (roomCode, user, senderId) => {
   try {
     // Tìm room trong DB
     const room = await Room.findOne({ roomCode });
     if (!room) {
-      console.log(`Room ${roomCode} not found`);
-      return false;
+      return { allowed: false, reason: `Room ${roomCode} not found` };
     }
+
+    const { role, userId, isGuest } = user || {};
+
+    const participant = room.participants.find(
+      (p) => p.userId.toString() === userId.toString()
+    );
 
     if (room.participants.length >= 3 && !participant) {
       return { allowed: false, reason: "Room is full (max 3 participants)" };
     }
 
-    const { role, userId, isGuest } = user || {};
+    if (senderId && senderId.toString() !== userId.toString()) {
+      return { allowed: false, reason: "Sender ID mismatch" };
+    }
 
     if (!role || !userId) {
       return { allowed: false, reason: "Invalid user information" };
@@ -51,7 +58,9 @@ export const checkRoomAccess = async (roomCode, user) => {
     }
 
     if (role === "host") {
-      return { allowed: true };
+      if (room.participants.some(p => p.userId === userId && p.role === "host")) {
+        return { allowed: true };
+      }
     }
     return { allowed: false, reason: "Invalid role" };
   } catch (err) {
