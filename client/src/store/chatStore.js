@@ -7,6 +7,8 @@ export const useChatStore = create((set, get) => ({
   messages: [],
   typingUsers: {},
 
+  setCurrentRoom: (roomCode) => set({ currentRoom: roomCode }),
+
   // API methods
   fetchRooms: async () => {
     try {
@@ -26,6 +28,22 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
+  createRoom: async () => {
+    try {
+      const res = await chatApi.createRoom({});
+      if (res?.data) {
+        const newRoom = res.data;
+        // thêm vào rooms list
+        set({ rooms: [newRoom, ...get().rooms], currentRoom: newRoom.roomCode, messages: [] });
+        return newRoom;
+      }
+    } catch (e) {
+      console.error("❌ createRoom error:", e.message);
+      throw e;
+    }
+  },
+
+
   // local state updates
   addMessage: (message) => set({ messages: [...get().messages, message] }),
 
@@ -34,4 +52,5 @@ export const useChatStore = create((set, get) => ({
     set({ typingUsers });
   },
 
+  resetMessages: () => set({ messages: [] }),
 }));

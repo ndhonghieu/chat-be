@@ -1,5 +1,5 @@
 import React from "react";
-import { useChatStore } from "../store/chatStore";
+import { useChatStore } from "../../store/chatStore";
 import { X } from "lucide-react";
 
 export default function ChatHeader({ onLeave }) {
@@ -16,9 +16,8 @@ export default function ChatHeader({ onLeave }) {
   return (
     <div className="flex items-center justify-between p-3 border-b bg-white rounded-t-2xl">
       <div>
-        <h2 className="font-semibold text-gray-800">{room.chatType.toUpperCase()} Chat</h2>
+        <h2 className="font-semibold text-gray-800">Room ID: {room.roomCode}</h2>
         <p className="text-xs text-gray-500">
-          Room ID: {room.roomCode}
           {room.participantCount && ` • ${room.participantCount} users`}
         </p>
       </div>

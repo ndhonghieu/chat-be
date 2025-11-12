@@ -1,11 +1,19 @@
 import React from "react";
 import ChatPage from "./pages/ChatPage";
+import { BrowserRouter, Route, Routes } from "react-router-dom"
+import SupportDashboard from './pages/SupportDashboard';
 
 function App() {
   return (
     <div className="h-screen w-full">
-      <ChatPage />
-    </div>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/support-dashboard" element={<SupportDashboard />} />
+          <Route path="/chat" element={<ChatPage />} />
+        </Routes>
+      </BrowserRouter>
+
+    </div >
   );
 }
 

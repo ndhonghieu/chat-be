@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { useChatStore } from "../store/chatStore";
-import { useChatSocket } from "../hooks/useChatSocket";
+import { useChatStore } from "../../store/chatStore.js";
+import { useChatSocket } from "../../hooks/useChatSocket.js";
 import MessageItem from "./MessageItem";
 import MessageInput from "./MessageInput";
-import { useAuth } from "../hooks/useAuth";
+import { useAuth } from "../../hooks/useAuth.js";
 import ChatHeader from "./ChatHeader.jsx";
 
 export default function ChatWindow() {

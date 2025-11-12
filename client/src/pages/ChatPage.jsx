@@ -1,7 +1,6 @@
 import React, { useEffect } from "react";
-import ChatSidebar from "../components/ChatSidebar";
-import ChatWindow from "../components/ChatWindow";
 import { useChatStore } from "../store/chatStore";
+import ChatWidget from "../components/tenant/ChatWidget";
 
 export default function ChatPage() {
   const { fetchRooms } = useChatStore();
@@ -12,9 +11,8 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-screen bg-gray-50">
-      <ChatSidebar />
       <div className="flex-1 p-4">
-        <ChatWindow />
+        <ChatWidget />
       </div>
     </div>
   );

@@ -21,10 +21,10 @@ router.get('/rooms', authenticate, getUserRooms);
 router.get('/room/:roomId', authOrGuest, getRoomInfo);
 
 // GET /api/chat/room/:roomId/messages - Lấy lịch sử tin nhắn
-router.get('/room/:roomId/messages', authenticate, getMessagesByRoomId);
+router.get('/room/:roomId/messages', authOrGuest, getMessagesByRoomId);
 
 // POST /api/chat/room/:roomId/messages - Tạo tin nhắn (optional, nên dùng Socket)
-router.post('/room/:roomId/messages', authenticate, createMessage);
+router.post('/room/:roomId/messages', authOrGuest, createMessage);
 
 // PUT /api/chat/room/:roomId/messages/seen Mark messages as seen (REST API)
 router.put('/room/:roomId/messages/seen', authenticate, markMessagesAsSeen);

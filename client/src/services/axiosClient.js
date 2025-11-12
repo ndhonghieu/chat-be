@@ -15,7 +15,8 @@ axiosClient.interceptors.response.use(
   (res) => res.data,
   (err) => {
     if (err.response?.status === 401) {
-      console.warn("⚠️ Unauthorized - maybe token expired");
+      console.warn("⚠️ Unauthorized — fallback to guest mode");
+      localStorage.removeItem("accessToken");
     }
     return Promise.reject(err);
   }

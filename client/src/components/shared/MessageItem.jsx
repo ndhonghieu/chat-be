@@ -1,6 +1,6 @@
 import React from "react";
-import { formatTime } from "../utils/formatTime";
-import { useAuth } from "../hooks/useAuth";
+import { formatTime } from "../../utils/formatTime";
+import { useAuth } from "../../hooks/useAuth";
 
 export default function MessageItem({ message }) {
   const user = useAuth();
