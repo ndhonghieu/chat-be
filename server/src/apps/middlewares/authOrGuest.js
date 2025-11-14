@@ -3,30 +3,31 @@
  */
 
 import { verifyAccessToken } from '../lib/jwt.js';
+import mongoose from 'mongoose';
 
 export const authOrGuest = (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
     // có JWT → decode
-    if (authHeader && authHeader.startsWith('Bearer ')) {
+    if (authHeader?.startsWith('Bearer ')) {
       const token = authHeader.substring(7);
       const decoded = verifyAccessToken(token);
 
       req.user = {
         userId: decoded.userId,
-        email: decoded.email,
         username: decoded.username,
         role: decoded.role || 'tenant',
-        isGuest: false,
+        isGuest: decoded.isGuest || false,
       };
       return next();
     }
 
-    // không có token → cho phép dưới dạng guest
+    // không có token → tạo guest tạm thời
+    const guestId = new mongoose.Types.ObjectId();
     req.user = {
-      userId: null,
-      username: `guest_${Math.random().toString(36).substring(2, 8)}`,
+      userId: guestId.toString(),
+      username: `guest_${guestId.toString().slice(-6)}`,
       role: 'tenant',
       isGuest: true,
     };

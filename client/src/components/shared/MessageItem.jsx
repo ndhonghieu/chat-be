@@ -1,0 +1,23 @@
+import React from "react";
+import { formatTime } from "../../utils/formatTime";
+import { useAuth } from "../../hooks/useAuth";
+
+export default function MessageItem({ message }) {
+  const { user } = useAuth();
+
+  const isMine = message.senderId === user?.userId;
+
+  return (
+    <div className={`flex ${isMine ? "justify-end" : "justify-start"}`}>
+      <div
+        className={`px-3 py-2 rounded-2xl max-w-xs ${isMine ? "bg-green-500 text-white" : "bg-gray-200 text-gray-900"
+          }`}
+      >
+        <div>{message.content}</div>
+        <div className="text-xs opacity-70 mt-1 text-right">
+          {formatTime(message.createdAt)}
+        </div>
+      </div>
+    </div>
+  );
+}

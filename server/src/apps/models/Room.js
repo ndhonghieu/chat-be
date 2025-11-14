@@ -9,6 +9,9 @@ const roomSchema = new mongoose.Schema({
         ref: 'User',
         required: true
       },
+      username: {
+        type: String
+      },
       role: {
         type: String,
         enum: ["tenant", "staff", "host"],
@@ -29,7 +32,7 @@ const roomSchema = new mongoose.Schema({
     type: String,
     enum: ["active", "waiting", "closed"]
   },
-    // FOR UPDATE CONVERSATION
+  // FOR UPDATE CONVERSATION
   lastMessage: {
     type: String,
     default: "",

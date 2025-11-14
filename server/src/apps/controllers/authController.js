@@ -1,6 +1,7 @@
 // src/apps/controllers/authController.js
-import { verifyRefreshToken, generateTokens } from '../lib/jwt.js';
+import { verifyRefreshToken, generateTokens, generateGuestToken } from '../lib/jwt.js';
 import { User } from '../models/User.js'; // ✅ THÊM: Import User model
+import mongoose from 'mongoose';
 
 export const loginController = async (req, res) => {
   try {
@@ -186,6 +187,37 @@ export const logoutController = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Internal server error',
+    });
+  }
+};
+
+export const createGuestToken = async (req, res) => {
+  try {
+    const { user } = req;
+
+    const payload = {
+      userId: user.userId,
+      username: user.username,
+      role: user.role,
+      isGuest: true,
+    };
+
+    // Tạo JWT cho guest
+    const { accessToken, guestUser } = generateGuestToken(payload);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        guestUser,
+        accessToken,
+      },
+    });
+  } catch (err) {
+    console.error('❌ Guest login error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error creating guest user',
+      error: process.env.NODE_ENV === 'development' ? err.message : undefined,
     });
   }
 };

@@ -67,3 +67,13 @@ export const verifyRefreshToken = (token) => {
 export const decodeToken = (token) => {
   return jwt.decode(token);
 };
+
+export const generateGuestToken = (payload) => {
+
+  const accessToken = generateAccessToken(payload);
+
+  return {
+    accessToken,
+    guestUser: payload,
+  };
+};

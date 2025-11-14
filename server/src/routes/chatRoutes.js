@@ -15,16 +15,16 @@ const router = express.Router();
 router.post('/room', authOrGuest, createRoom);
 
 // GET /api/chat/rooms - Lấy danh sách rooms của user
-router.get('/rooms', authenticate, getUserRooms);
+router.get('/rooms/:userId', authOrGuest, getUserRooms);
 
 // GET /api/chat/room/:roomId - Lấy thông tin room (sau khi join qua Socket)
 router.get('/room/:roomId', authOrGuest, getRoomInfo);
 
 // GET /api/chat/room/:roomId/messages - Lấy lịch sử tin nhắn
-router.get('/room/:roomId/messages', authenticate, getMessagesByRoomId);
+router.get('/room/:roomId/messages', authOrGuest, getMessagesByRoomId);
 
 // POST /api/chat/room/:roomId/messages - Tạo tin nhắn (optional, nên dùng Socket)
-router.post('/room/:roomId/messages', authenticate, createMessage);
+router.post('/room/:roomId/messages', authOrGuest, createMessage);
 
 // PUT /api/chat/room/:roomId/messages/seen Mark messages as seen (REST API)
 router.put('/room/:roomId/messages/seen', authenticate, markMessagesAsSeen);

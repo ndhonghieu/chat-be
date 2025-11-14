@@ -29,7 +29,7 @@ export const getMessagesByRoomId = async (req, res) => {
     }
 
     const userId = user.userId || user._id;
-    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
+    const isParticipant = room.participants.some((p) => p?.userId?.toString() === userId?.toString());
 
     if (!isParticipant) {
       return res.status(403).json({
