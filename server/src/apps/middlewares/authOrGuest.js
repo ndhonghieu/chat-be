@@ -17,6 +17,7 @@ export const authOrGuest = (req, res, next) => {
       req.user = {
         userId: decoded.userId,
         username: decoded.username,
+        name: decoded.name,
         role: decoded.role || 'tenant',
         isGuest: decoded.isGuest || false,
       };
@@ -28,6 +29,7 @@ export const authOrGuest = (req, res, next) => {
     req.user = {
       userId: guestId.toString(),
       username: `guest_${guestId.toString().slice(-6)}`,
+      name: `guest_${guestId.toString().slice(-6)}`,
       role: 'tenant',
       isGuest: true,
     };
@@ -38,6 +40,7 @@ export const authOrGuest = (req, res, next) => {
     req.user = {
       userId: null,
       username: `guest_${Math.random().toString(36).substring(2, 8)}`,
+      name: `guest_${Math.random().toString(36).substring(2, 8)}`,
       role: 'tenant',
       isGuest: true,
     };

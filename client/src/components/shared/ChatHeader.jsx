@@ -1,6 +1,6 @@
 import React from "react";
 import { useChatStore } from "../../store/chatStore";
-import { X } from "lucide-react";
+import { LogOut } from "lucide-react";
 
 export default function ChatHeader({ onLeave }) {
   const { currentRoom, rooms } = useChatStore();
@@ -27,7 +27,7 @@ export default function ChatHeader({ onLeave }) {
         onClick={onLeave}
         title="Rời phòng"
       >
-        <X size={18} />
+        <LogOut size={18} />
       </button>
     </div>
   );

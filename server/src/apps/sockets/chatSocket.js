@@ -35,13 +35,14 @@ export const registerChatEvents = (io) => {
       socket.broadcast.emit('user_online', {
         userId,
         username: socket.user.username,
+        name: socket.user.name,
         role: socket.user.role,
         timestamp: new Date(),
       });
     }
 
     console.log(
-      `👤 User ${socket.user.username} online with ${onlineUsers.get(userId).size} tab(s)`,
+      `👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`,
     );
 
     // ========================================
@@ -123,29 +124,32 @@ export const registerChatEvents = (io) => {
           socket.to(roomCode).emit('host_joined', {
             userId,
             username: user.username,
-            message: `${user.username} (Host) đã tham gia để hỗ trợ`,
+            name: user.name,
+            message: `${user.name} (Host) đã tham gia để hỗ trợ`,
             roomCode,
             timestamp: new Date(),
           });
-          console.log(`👑 HOST ${user.username} joined room: ${roomCode}`);
+          console.log(`👑 HOST ${user.name} joined room: ${roomCode}`);
         } else if (userRole === 'staff') {
           socket.to(roomCode).emit('staff_joined', {
             userId,
             username: user.username,
-            message: `${user.username} (Staff) đã vào hỗ trợ`,
+            name: user.name,
+            message: `${user.name} (Staff) đã vào hỗ trợ`,
             roomCode,
             timestamp: new Date(),
           });
-          console.log(`💼 STAFF ${user.username} joined room: ${roomCode}`);
+          console.log(`💼 STAFF ${user.name} joined room: ${roomCode}`);
         } else {
           socket.to(roomCode).emit('user_joined', {
             userId,
             username: user.username,
+            name: user.name,
             role: userRole,
             roomCode,
             timestamp: new Date(),
           });
-          console.log(`👤 ${user.username} (${userRole}) joined room: ${roomCode}`);
+          console.log(`👤 ${user.name} (${userRole}) joined room: ${roomCode}`);
         }
 
         socket.emit('room_joined', {
@@ -163,11 +167,11 @@ export const registerChatEvents = (io) => {
       }
     });
 
-   // ========================================
-// LEAVE ROOM EVENT (Đã Sửa)
-// ========================================
-socket.on('leave_room', async (roomCode) => {
-    try {
+    // ========================================
+    // LEAVE ROOM EVENT (Đã Sửa)
+    // ========================================
+    socket.on('leave_room', async (roomCode) => {
+      try {
         if (!roomCode) return;
 
         // BƯỚC 1: CHỈ RỜI KHỎI SOCKET ROOM (ĐÚNG)
@@ -175,36 +179,36 @@ socket.on('leave_room', async (roomCode) => {
 
         // ✅ REMOVE FROM ACTIVE ROOMS (per socket)
         if (activeRooms.has(socket.id)) {
-            activeRooms.get(socket.id).delete(roomCode);
-            if (activeRooms.get(socket.id).size === 0) {
-                activeRooms.delete(socket.id);
-            }
+          activeRooms.get(socket.id).delete(roomCode);
+          if (activeRooms.get(socket.id).size === 0) {
+            activeRooms.delete(socket.id);
+          }
         }
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
 
         // ✅ CLEAR TYPING TIMEOUT
         const typingKey = `${userId}:${roomCode}`;
         if (typingTimeouts.has(typingKey)) {
-            clearTimeout(typingTimeouts.get(typingKey));
-            typingTimeouts.delete(typingKey);
+          clearTimeout(typingTimeouts.get(typingKey));
+          typingTimeouts.delete(typingKey);
         }
 
         // BỎ QUA VIỆC XÓA NGƯỜI DÙNG KHỎI DB TẠI ĐÂY
 
         const user = socket.user;
         io.to(roomCode).emit('user_left', {
-            userId: user.userId,
-            username: user.username,
-            role: user.role,
-            message: `${user.username} (${user.role}) left the room`,
-            timestamp: new Date(),
+          userId: user.userId,
+          username: user.username,
+          role: user.role,
+          message: `${user.username} (${user.role}) left the room`,
+          timestamp: new Date(),
         });
 
         console.log(`👋 ${user.username} (${user.role}) left room: ${roomCode}`);
-    } catch (err) {
+      } catch (err) {
         console.error('❌ Error leaving room:', err);
-    }
-});
+      }
+    });
 
     // ========================================
     // SEND MESSAGE EVENT - WITH NOTIFICATION LOGIC

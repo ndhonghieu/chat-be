@@ -4,7 +4,7 @@ import { chatApi } from "../services/api";
 export const useChatStore = create((set, get) => ({
   rooms: [],
   currentRoom: null,
-  messages: {},
+  messages: [],
   typingUsers: {},
 
   setCurrentRoom: (roomCode) => set({ currentRoom: roomCode }),
@@ -14,9 +14,13 @@ export const useChatStore = create((set, get) => ({
     try {
       const res = await chatApi.getRooms(userId);
       if (res.success) {
-        set((state) => ({
-          rooms: [...res.data.rooms.filter(r => !state.rooms.some(s => s.roomCode === r.roomCode)), ...state.rooms]
-        }));
+        set((state) => {
+          const mergedRooms = res.data.rooms.map(newRoom => {
+            const existing = state.rooms.find(r => r.roomCode === newRoom.roomCode);
+            return existing ? { ...existing, ...newRoom } : newRoom;
+          });
+          return { rooms: mergedRooms };
+        });
       }
     } catch (e) {
       console.error("❌ fetchRooms error:", e.message);
@@ -26,13 +30,20 @@ export const useChatStore = create((set, get) => ({
   fetchMessages: async (roomId) => {
     try {
       const res = await chatApi.getMessages(roomId);
-      if (res.success) set({ messages: res.data.messages, currentRoom: roomId });
+      if (res.success) {
+        const raw = res.data.messages;
+
+        set({
+          messages: Array.isArray(raw) ? raw : [raw],
+          currentRoom: roomId,
+        });
+      }
     } catch (e) {
       console.error("❌ fetchMessages error:", e.message);
     }
   },
 
-  createRoom: async () => {
+  createRoom: async (payload) => {
     try {
       const res = await chatApi.createRoom({ participants: [] });
       if (res?.data) {
@@ -49,6 +60,23 @@ export const useChatStore = create((set, get) => ({
     } catch (e) {
       console.error("❌ createRoom error:", e.message);
       throw e;
+    }
+  },
+
+  createMessage: async (roomId, payload) => {
+    try {
+      const res = await chatApi.sendMessage(roomId, payload);
+      if (res?.data?.success) {
+        const message = res.data.data;
+        set((state) => ({
+          messages: [...state.messages, message]
+        }))
+        return { message };
+      }
+      return { message: null };
+    } catch (error) {
+      console.error("❌ Error sending message:", error);
+      throw error;
     }
   },
 

@@ -9,7 +9,7 @@ const roomSchema = new mongoose.Schema({
         ref: 'User',
         required: true
       },
-      username: {
+      name: {
         type: String
       },
       role: {

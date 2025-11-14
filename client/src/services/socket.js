@@ -35,4 +35,8 @@ socket.on("token_expired", () => {
   console.log("Token expired, please refresh");
 });
 
+socket.on("send_message", async (msg) => {
+  io.to(msg.roomCode).emit("receive_message", msg);
+})
+
 export default socket;

@@ -4,7 +4,7 @@ import { useChatStore } from "../../store/chatStore";
 import { SendHorizonal } from "lucide-react";
 
 export default function TenantChatSidebar({ onSelectRoom }) {
-  const { fetchMessages, rooms, createRoom } = useChatStore();
+  const { rooms, createRoom } = useChatStore();
 
   const handleCreateConversation = async () => {
     try {
@@ -19,6 +19,10 @@ export default function TenantChatSidebar({ onSelectRoom }) {
     }
   }
 
+  const handleSelectRoom = async (room) => {
+    onSelectRoom(room.roomCode);
+  };
+
   return (
     <div className="flex flex-col h-full p-4 gap-4">
       {/* Sidebar Title */}
@@ -30,7 +34,7 @@ export default function TenantChatSidebar({ onSelectRoom }) {
       <div>
         <h3 className="font-semibold text-gray-800 text-lg mb-1">Start a new chat</h3>
         <div
-          className="bg-white rounded-xl shadow-sm hover:shadow-sm transition-shadow p-4 flex justify-between items-center"
+          className="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow p-4 flex justify-between items-center"
           onClick={handleCreateConversation}
         >
           <div>
@@ -47,12 +51,12 @@ export default function TenantChatSidebar({ onSelectRoom }) {
       <div>
         <h3 className="font-semibold text-gray-800 text-lg mb-1">Recent</h3>
         {rooms && rooms.length > 0 && (
-          <div className="flex-1 bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow p-4 overflow-y-auto">
-            <RoomList onSelect={(room) => fetchMessages(room.roomCode)} />
+          <div className="flex-1 bg-gray-50 rounded-xl p-4 overflow-y-auto">
+            <RoomList onSelect={handleSelectRoom} />
           </div>
         )}
         {(!rooms || rooms.length === 0) && (
-          <div className="flex-1 bg-white rounded-xl flex items-center justify-center text-gray-500 italic">
+          <div className="flex-1 bg-gray-50 rounded-xl flex items-center justify-center text-gray-500 italic">
             No recent chats
           </div>
         )}

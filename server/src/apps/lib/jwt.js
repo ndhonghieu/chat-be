@@ -22,6 +22,7 @@ export const generateTokens = (user) => {
   const accessPayload = {
     userId: user._id.toString(),
     email: user.email,
+    name: user.name,
     username: user.username,
     role: user.role || 'tenant', // ← THÊM: Role vào token
   };
@@ -71,9 +72,10 @@ export const decodeToken = (token) => {
 export const generateGuestToken = (payload) => {
 
   const accessToken = generateAccessToken(payload);
-
+  const refreshToken = generateRefreshToken(payload)
   return {
     accessToken,
     guestUser: payload,
+    refreshToken
   };
 };

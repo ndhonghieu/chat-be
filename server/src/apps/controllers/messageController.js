@@ -47,7 +47,7 @@ export const getMessagesByRoomId = async (req, res) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate('senderId', 'username email role')
+        .populate('senderId', 'username name email role')
         .lean(),
 
       Message.countDocuments({ roomCode: roomId }),
@@ -59,11 +59,13 @@ export const getMessagesByRoomId = async (req, res) => {
       } else {
         return {
           ...msg,
-          senderId: {
-            _id: msg.senderId,
-            username: 'Unknown User',
-            email: 'unknown@example.com',
-            role: 'tenant',
+          senderId: userId,
+          sender: {
+            userId,
+            username: user.username || 'Unknown User',
+            name: user.name || 'Unknown',
+            email: user.email || 'unknown@example.com',
+            role: user.role || 'tenant',
           },
         };
       }
@@ -113,9 +115,7 @@ export const createMessage = async (req, res) => {
     console.log('  - user.userId:', user?.userId);
     console.log('  - user._id:', user?._id);
 
-    // ========================================
-    // ✅ VALIDATE USER
-    // ========================================
+    // VALIDATE USER
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -133,9 +133,7 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // ========================================
     // VALIDATE INPUT
-    // ========================================
     if (!roomId || !content) {
       return res.status(400).json({
         success: false,
@@ -143,9 +141,7 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // ========================================
     // CHECK ROOM EXISTS
-    // ========================================
     const room = await Room.findOne({ roomCode: roomId });
     if (!room) {
       return res.status(404).json({
@@ -154,9 +150,7 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // ========================================
     // CHECK USER IN ROOM
-    // ========================================
     const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
 
     if (!isParticipant) {
@@ -166,10 +160,7 @@ export const createMessage = async (req, res) => {
       });
     }
 
-    // ========================================
-    // ✅ CREATE MESSAGE với senderId
-    // ========================================
-    // ✅ ĐÚNG
+    // CREATE MESSAGE với senderId
     const message = await Message.create({
       roomCode: roomId, // ← Đổi thành roomCode
       senderId: userId,
@@ -188,9 +179,7 @@ export const createMessage = async (req, res) => {
     );
     console.log('✅ Message created with senderId:', message.senderId);
 
-    // ========================================
-    // ✅ FIX: POPULATE SENDER INFO VỚI NULL CHECK
-    // ========================================
+    // POPULATE SENDER INFO VỚI NULL CHECK
     await message.populate('senderId', 'username email role');
 
     // Kiểm tra nếu populate không tìm thấy user
@@ -217,15 +206,9 @@ export const createMessage = async (req, res) => {
       success: true,
       message: 'Message created successfully',
       data: {
-        messageId: message._id,
-        roomCode: message.roomCode,
-        content: message.content,
-        type: message.type,
-        imageUrl: message.imageUrl,
+        ...message.toObject(),
+        senderId: userId,
         sender: senderData,
-        isSeen: message.isSeen,
-        createdAt: message.createdAt,
-        updatedAt: message.updatedAt,
       },
     });
   } catch (error) {

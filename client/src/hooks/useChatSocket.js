@@ -1,10 +1,12 @@
 import { useEffect, useCallback, useRef } from "react";
 import socket from "../services/socket";
 import { useChatStore } from "../store/chatStore";
+import { useAuth } from "./useAuth";
 
 export const useChatSocket = (roomCode) => {
-  const { addMessage, setTyping } = useChatStore();
+  const { addMessage, setTyping, createMessage } = useChatStore();
   const currentRoomRef = useRef(null);
+  const { user } = useAuth();
 
   // Connect socket nếu chưa connect
   useEffect(() => {
@@ -13,7 +15,11 @@ export const useChatSocket = (roomCode) => {
     }
   }, []);
 
-  const handleReceive = useCallback((msg) => addMessage(msg), [addMessage]);
+  const handleReceive = useCallback((msg) => {
+    const currentUserId = user.userId || user._id;
+    if (msg.sender?.userId === currentUserId) return;
+    addMessage(msg);
+  }, [addMessage, user.userId, user._id]);
   const handleTyping = useCallback(({ userId, isTyping }) => setTyping(userId, isTyping), [setTyping]);
 
   useEffect(() => {
@@ -41,6 +47,13 @@ export const useChatSocket = (roomCode) => {
     };
   }, [roomCode, handleReceive, handleTyping]);
 
+  useEffect(() => {
+    socket.on("receive_message", handleReceive);
+    return () => {
+      socket.off("receive_message", handleReceive);
+    };
+  }, [handleReceive])
+
   const leaveRoom = useCallback(() => {
     if (currentRoomRef.current) {
       socket.emit("leave_room", currentRoomRef.current);
@@ -50,12 +63,32 @@ export const useChatSocket = (roomCode) => {
     }
   }, [handleReceive, handleTyping]);
 
-  const sendMessage = useCallback((message) => {
-    if (!message.roomCode || !message.content?.trim()) return;
+  const sendMessage = useCallback(async (msg) => {
+    if (!msg.roomCode || !msg.content?.trim()) return;
+    const tempMessage = {
+      ...msg,
+      _id: Math.random().toString(),
+      sender: {
+        userId: user.userId,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+      },
+      createdAt: new Date().toISOString(),
+      isSeen: false,
+    };
+    addMessage(tempMessage);
+    try {
+      const { message } = await createMessage(msg.roomCode, msg);
+      if (message) {
+        addMessage(message);
+      }
+      // Gửi lên server
+      socket.emit("send_message", message);
+    } catch (error) {
+      console.log("Error sending message: ", error);
 
-    // Gửi lên server
-    socket.emit("send_message", message);
-    addMessage(message)
-  }, [addMessage]);
+    }
+  }, [addMessage, createMessage]);
   return { sendMessage, leaveRoom };
 };
