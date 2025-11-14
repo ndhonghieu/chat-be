@@ -12,7 +12,7 @@ const socket = io(SOCKET_URL, {
   transports: ["websocket"],
   auth: (cb) => {
     // JWT lấy từ hệ thống booking (đã login)
-    const token = TEMP_ACCESS_TOKEN || localStorage.getItem("accessToken");
+    const token = localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken") || TEMP_ACCESS_TOKEN;
     cb({ token });
   },
 });

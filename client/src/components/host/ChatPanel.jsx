@@ -6,7 +6,7 @@ import { chatApi } from "../../services/api";
 import { PlusCircle, Loader2 } from "lucide-react";
 
 export default function ChatPanel() {
-  const { fetchRooms, rooms, setCurrentRoom, currentRoom, fetchMessages } = useChatStore();
+  const { fetchRooms, setCurrentRoom, currentRoom, fetchMessages } = useChatStore();
   const [creating, setCreating] = useState(false);
 
   // Lấy danh sách phòng khi component mount

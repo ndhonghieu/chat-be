@@ -1,36 +1,53 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { initGuest } from "../services/authService";
 
 export const useAuth = () => {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem("user") || sessionStorage.getItem("user");
+      return stored ? JSON.parse(stored) : null;
+    } catch (e) {
+      console.warn("⚠️ Error parsing user storage:", e);
+      return null;
+    }
+  });
 
-  const generateObjectId = () => {
-    const timestamp = Math.floor(Date.now() / 1000).toString(16);
-    const random = 'xxxxxxxxxxxxxxxx'.replace(/[x]/g, () =>
-      ((Math.random() * 16) | 0).toString(16)
-    );
-    return timestamp + random;
-  };
+  const [token, setToken] = useState(() => {
+    return localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken") || null;
+  });
+
+  const initialized = useRef(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem("user");
-    if (stored) {
-      setUser(JSON.parse(stored));
+    // chỉ chạy 1 lần khi user chưa có
+    if (!user && !initialized.current) {
+      initialized.current = true;
+      initGuest(setUser, setToken);
     }
-    else {
-      const guestUser = {
-        userId: generateObjectId(),
-        username: `guest_${Math.random().toString(36).substring(2, 8)}`,
-        role: "tenant",
-        isGuest: true,
-      };
-      setUser(guestUser);
-      localStorage.setItem("user", JSON.stringify(guestUser));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (user) localStorage.setItem("user", JSON.stringify(user));
   }, [user]);
 
-  return { user, setUser };
+  useEffect(() => {
+    if (!user) {
+      localStorage.removeItem("user");
+      localStorage.removeItem("accessToken");
+      sessionStorage.removeItem("user");
+      sessionStorage.removeItem("accessToken");
+      return;
+    }
+
+    try {
+      const data = JSON.stringify(user);
+      if (user.isGuest) {
+        sessionStorage.setItem("user", data);
+        token && sessionStorage.setItem("accessToken", token);
+      } else {
+        localStorage.setItem("user", data);
+        token && localStorage.setItem("accessToken", token);
+      }
+    } catch (e) {
+      console.error("⚠️ Failed to save user/token:", e);
+    }
+  }, [user, token]);
+
+  return { user, setUser, token, setToken };
 };

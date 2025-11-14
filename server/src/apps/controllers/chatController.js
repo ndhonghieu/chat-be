@@ -10,8 +10,13 @@ import { Message } from '../models/Message.js';
  */
 export const createRoom = async (req, res) => {
   try {
-    const { participants = [] } = req.body;
-    const { userId, role, isGuest } = req.user || {};
+    const { participants = [] } = req.body || {};
+    const { user } = req;
+    const { role, userId } = user;
+
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
 
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
@@ -20,93 +25,57 @@ export const createRoom = async (req, res) => {
 
     // Khởi tạo biến logic
     let newParticipants = [];
-    let assignedStaff = null;
     let message = '';
-    let availableStaff = [];
 
-    // TENANT
-    if (role === 'tenant' && userId && !isGuest) {
-      availableStaff = await User.find({
-        role: 'staff',
-        status: 'available',
-        workday: { $gte: startOfDay, $lte: endOfDay },
-      });
+    const availableStaff = await User.find({
+      role: 'staff',
+      status: 'available',
+      workday: { $gte: startOfDay, $lte: endOfDay },
+    });
 
-      assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
+    const assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
 
-      newParticipants.push({
-        userId: new mongoose.Types.ObjectId(userId),
-        role: 'tenant',
-      });
-
-      if (assignedStaff) {
-        newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
-        message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
-      } else {
-        message = 'Room created, waiting for available staff';
-      }
-    }
-    // GUEST
-    else if (role === 'tenant' && isGuest) {
-      const randomUserId = new mongoose.Types.ObjectId();
-      newParticipants.push({
-        userId: randomUserId,
-        role: 'tenant',
-        isGuest: true,
-      });
-
-      availableStaff = await User.find({
-        role: 'staff',
-        status: 'available',
-        workday: { $gte: startOfDay, $lte: endOfDay },
-      });
-
-      if (availableStaff.length > 0) {
-        assignedStaff = availableStaff[0];
-        newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
-        message = `Guest room created and staff (${assignedStaff.name}) assigned successfully`;
-      } else {
-        message = 'Guest room created, waiting for available staff';
-      }
-    }
-    // STAFF
-    else if (role === 'staff') {
-      const invitedUsers = await User.find({
-        _id: { $in: participants },
-        role: { $in: ['tenant', 'host'] },
-      });
-
-      if (invitedUsers.length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'No valid tenant or host to add to the room',
+    switch (role) {
+      case 'tenant':
+        newParticipants.push(user);
+        if (assignedStaff) {
+          newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
+          message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
+        } else {
+          message = 'Room created, waiting for available staff';
+        }
+        break;
+      case 'staff':
+        const invitedUsers = await User.find({
+          _id: { $in: participants },
+          role: { $in: ['tenant', 'host'] },
         });
-      }
 
-      invitedUsers.forEach((u) => {
-        newParticipants.push({ userId: u._id, role: u.role });
-      });
+        if (invitedUsers.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'No valid tenant or host to add to the room',
+          });
+        }
 
-      newParticipants.push({ userId: new mongoose.Types.ObjectId(userId), role: 'staff' });
-      message = `Room created with ${invitedUsers.length} participant(s) added.`;
-    }
-    // HOST
-    else if (role === 'host') {
-      availableStaff = await User.find({
-        role: 'staff',
-        status: 'available',
-        workday: { $gte: startOfDay, $lte: endOfDay },
-      });
+        invitedUsers.forEach((u) => {
+          newParticipants.push({ userId: u._id, role: u.role });
+        });
 
-      newParticipants.push({ userId: new mongoose.Types.ObjectId(userId), role: 'host' });
-
-      if (availableStaff.length > 0) {
-        assignedStaff = availableStaff[0];
-        newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
-        message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
-      } else {
-        message = 'Room created, waiting for available staff';
-      }
+        newParticipants.push(user);
+        message = `Room created with ${invitedUsers.length} participant(s) added.`;
+        break;
+      case 'host':
+        newParticipants.push(user);
+        if (assignedStaff) {
+          newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
+          message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
+        } else {
+          message = 'Room created, waiting for available staff';
+        }
+        break;
+      default:
+        return res.status(400).json({ success: false, message: 'Unsupported role for creating room' });
     }
 
     if (newParticipants.length === 0) {
@@ -131,14 +100,24 @@ export const createRoom = async (req, res) => {
       status: assignedStaff ? 'active' : 'waiting',
     });
 
+    const SYSTEM_USER_ID = new mongoose.Types.ObjectId("000000000000000000000000");
+
     if (assignedStaff) {
       await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
+    }
+
+    const responseData = { room };
+    responseData.initialMessage = {
+      roomCode,
+      senderId: SYSTEM_USER_ID,
+      content: message,
+      type: "text"
     }
 
     return res.status(201).json({
       success: true,
       message,
-      data: room,
+      data: responseData,
     });
   } catch (err) {
     console.error('❌ Error creating room:', err);

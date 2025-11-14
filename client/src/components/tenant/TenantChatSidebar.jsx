@@ -9,10 +9,11 @@ export default function TenantChatSidebar({ onSelectRoom }) {
   const handleCreateConversation = async () => {
     try {
       // Tạo room mới
-      const newRoom = await createRoom(); // giả sử trả về object { code, ... }
-      if (newRoom?.code) {
-        onSelectRoom(newRoom.code);
+      const { room } = await createRoom();
+      if (room?.roomCode) {
+        onSelectRoom(room.roomCode);
       }
+
     } catch (err) {
       console.error("Cannot create new room", err);
     }
@@ -29,7 +30,7 @@ export default function TenantChatSidebar({ onSelectRoom }) {
       <div>
         <h3 className="font-semibold text-gray-800 text-lg mb-1">Start a new chat</h3>
         <div
-          className="bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow p-4 flex justify-between items-center"
+          className="bg-white rounded-xl shadow-sm hover:shadow-sm transition-shadow p-4 flex justify-between items-center"
           onClick={handleCreateConversation}
         >
           <div>
@@ -47,7 +48,7 @@ export default function TenantChatSidebar({ onSelectRoom }) {
         <h3 className="font-semibold text-gray-800 text-lg mb-1">Recent</h3>
         {rooms && rooms.length > 0 && (
           <div className="flex-1 bg-white rounded-xl shadow-sm hover:shadow-lg transition-shadow p-4 overflow-y-auto">
-            <RoomList onSelect={(code) => fetchMessages(code)} />
+            <RoomList onSelect={(room) => fetchMessages(room.roomCode)} />
           </div>
         )}
         {(!rooms || rooms.length === 0) && (

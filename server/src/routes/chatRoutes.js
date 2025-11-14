@@ -15,7 +15,7 @@ const router = express.Router();
 router.post('/room', authOrGuest, createRoom);
 
 // GET /api/chat/rooms - Lấy danh sách rooms của user
-router.get('/rooms', authenticate, getUserRooms);
+router.get('/rooms/:userId', authOrGuest, getUserRooms);
 
 // GET /api/chat/room/:roomId - Lấy thông tin room (sau khi join qua Socket)
 router.get('/room/:roomId', authOrGuest, getRoomInfo);

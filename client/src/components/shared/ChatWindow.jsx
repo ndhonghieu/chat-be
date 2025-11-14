@@ -30,9 +30,14 @@ export default function ChatWindow() {
     <div className="flex flex-col h-full bg-white rounded-2xl shadow">
       <ChatHeader onLeave={() => window.location.reload()} />
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
-        {messages.map((msg, idx) => (
-          <MessageItem key={idx} message={msg} />
-        ))}
+        {Array.isArray(messages) && messages.length > 0 ? (
+          messages.map((msg, idx) => (
+            <MessageItem key={msg._id || idx} message={msg} />
+          ))
+        ) : (
+          <p className="text-gray-400 text-center">Chưa có tin nhắn nào</p>
+        )}
+
       </div>
       <div className="border-t p-3">
         <MessageInput

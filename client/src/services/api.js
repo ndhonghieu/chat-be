@@ -4,10 +4,11 @@ export const authApi = {
   login: (data) => axiosClient.post("/auth/login", data),
   refreshToken: () => axiosClient.post("/auth/refresh"),
   logout: () => axiosClient.post("/auth/logout"),
+  guestInit: () => axiosClient.post("/auth/guest-init")
 };
 
 export const chatApi = {
-  getRooms: () => axiosClient.get(`/chat/rooms`),
+  getRooms: (userId) => axiosClient.get(`/chat/rooms/${userId}`),
   createRoom: (payload) => axiosClient.post("/chat/room", payload),
   getRoomInfo: (roomId) => axiosClient.get(`/chat/room/${roomId}`),
   getMessages: (roomId) => axiosClient.get(`/chat/room/${roomId}/messages`),
