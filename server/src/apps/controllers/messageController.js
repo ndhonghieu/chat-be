@@ -391,3 +391,127 @@ export const getUnreadCount = async (req, res) => {
     });
   }
 };
+
+export const markAllMessagesAsSeen = async (req, res) => {
+  try {
+    const { roomId } = req.params;
+    const user = req.user;
+    const userId = user.userId || user._id;
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+
+    if (!roomId) {
+      return res.status(400).json({
+        success: false,
+        message: 'roomId is required',
+      });
+    }
+
+    // Kiểm tra room tồn tại
+    const room = await Room.findOne({ roomCode: roomId });
+    if (!room) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found',
+      });
+    }
+
+    // Kiểm tra user trong room 
+    const isParticipant = room.participants.some(
+      (p) => p.userId.toString() === userId.toString()
+    );
+
+    if (!isParticipant) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not a participant of this room',
+      });
+    }
+
+    // Lấy message chưa được user này seen
+    const messagesToSee = await Message.find({
+      roomCode: roomId,
+      senderId: { $ne: userObjectId },
+      'seenBy.userId': { $ne: userObjectId }
+    }).select('_id senderId seenBy');
+
+    if (messagesToSee.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: 'No new messages to mark as seen',
+        data: {
+          updatedCount: 0,
+          messageIds: [],
+          fullySeenMessageIds: []
+        }
+      });
+    }
+
+    const messageIds = messagesToSee.map((m) => m._id);
+
+    // Update seenBy
+    const result = await Message.updateMany(
+      {
+        _id: { $in: messageIds },
+        roomCode: roomId
+      },
+      {
+        $addToSet: {
+          seenBy: {
+            userId: userObjectId,
+            seenAt: new Date(),
+          },
+        },
+      }
+    );
+
+    // Lấy lại messages để tính fullySeen
+    const updatedMessages = await Message.find({
+      _id: { $in: messageIds },
+      roomCode: roomId,
+    });
+
+    const fullySeenMessageIds = [];
+
+    for (const msg of updatedMessages) {
+      const participantIds = room.participants
+        .filter((p) => p.userId.toString() !== msg.senderId.toString())
+        .map((p) => p.userId.toString());
+
+      const seenByIds = msg.seenBy.map((s) => s.userId.toString());
+      const allSeen = participantIds.every((pId) => seenByIds.includes(pId));
+
+      if (allSeen && !msg.isSeen) {
+        fullySeenMessageIds.push(msg._id);
+      }
+    }
+
+    if (fullySeenMessageIds.length > 0) {
+      await Message.updateMany(
+        { _id: { $in: fullySeenMessageIds } },
+        { isSeen: true }
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'All messages marked as seen',
+      data: {
+        updatedCount: result.modifiedCount,
+        messageIds,
+        fullySeenMessageIds,
+        seenBy: {
+          userId,
+          username: user.username,
+          seenAt: new Date(),
+        },
+      },
+    });
+  } catch (error) {
+    console.error('❌ Error marking all messages as seen:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while marking messages as seen',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined,
+    });
+  }
+}

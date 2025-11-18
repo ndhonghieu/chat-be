@@ -5,6 +5,7 @@ import {
   createMessage,
   markMessagesAsSeen,
   getUnreadCount,
+  markAllMessagesAsSeen
 } from '../apps/controllers/messageController.js';
 import { createRoom, getRoomInfo, getUserRooms } from '../apps/controllers/chatController.js';
 import { authOrGuest } from '../apps/middlewares/authOrGuest.js';
@@ -31,5 +32,8 @@ router.put('/room/:roomId/messages/seen', authenticate, markMessagesAsSeen);
 
 // GET /api/chat/room/:roomId/unread-count Get unread count
 router.get('/room/:roomId/unread-count', authenticate, getUnreadCount);
+
+// POST /api/chat/messages/read/:roomId 
+router.get('/messages/read/:roomId', authOrGuest, markAllMessagesAsSeen)
 
 export default router;
