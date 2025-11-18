@@ -39,7 +39,11 @@ export const createRoom = async (req, res) => {
       case 'tenant':
         newParticipants.push(user);
         if (assignedStaff) {
-          newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
+          newParticipants.push({
+            userId: assignedStaff._id,
+            name: assignedStaff.name,
+            role: 'staff'
+          });
           message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
         } else {
           message = 'Room created, waiting for available staff';
@@ -59,7 +63,11 @@ export const createRoom = async (req, res) => {
         }
 
         invitedUsers.forEach((u) => {
-          newParticipants.push({ userId: u._id, role: u.role });
+          newParticipants.push({
+            userId: u._id,
+            name: u.name,
+            role: u.role
+          });
         });
 
         newParticipants.push(user);
@@ -68,7 +76,11 @@ export const createRoom = async (req, res) => {
       case 'host':
         newParticipants.push(user);
         if (assignedStaff) {
-          newParticipants.push({ userId: assignedStaff._id, role: 'staff' });
+          newParticipants.push({
+            userId: assignedStaff._id,
+            name: assignedStaff.name,
+            role: 'staff'
+          });
           message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
         } else {
           message = 'Room created, waiting for available staff';
@@ -107,12 +119,14 @@ export const createRoom = async (req, res) => {
     }
 
     const responseData = { room };
-    responseData.initialMessage = {
+    await Message.create({
       roomCode,
       senderId: SYSTEM_USER_ID,
       content: message,
       type: "text"
-    }
+    });
+    room.lastMessage = message;
+    await room.save();
 
     return res.status(201).json({
       success: true,
@@ -150,8 +164,8 @@ export const getRoomInfo = async (req, res) => {
 
     // Tìm room
     const room = await Room.findOne({ roomCode: roomId })
-      .populate('participants.userId', 'username email role avatar')
-      .populate('createdBy', 'username email role');
+      .populate('participants.userId', 'username name email role avatar')
+      .populate('createdBy', 'username name email role');
 
     if (!room) {
       return res.status(404).json({
@@ -213,6 +227,7 @@ export const getRoomInfo = async (req, res) => {
       ? {
         userId: room.createdBy._id,
         username: room.createdBy.username,
+        name: room.createdBy.name,
         email: room.createdBy.email,
         role: room.createdBy.role,
       }
@@ -224,6 +239,7 @@ export const getRoomInfo = async (req, res) => {
       .map((p) => ({
         userId: p.userId._id,
         username: p.userId.username,
+        name: p.userId.name,
         email: p.userId.email,
         role: p.role,
         avatar: p.userId.avatar || null,
@@ -286,8 +302,8 @@ export const getUserRooms = async (req, res) => {
     }
 
     const rooms = await Room.find(query)
-      .populate('participants.userId', 'username email role')
-      .populate('createdBy', 'username email role')
+      .populate('participants.userId', 'username name email role')
+      .populate('createdBy', 'username name email role')
       .sort({ updatedAt: -1 });
 
     const roomsData = await Promise.all(
@@ -310,7 +326,7 @@ export const getUserRooms = async (req, res) => {
           roomCode: room.roomCode,
         })
           .sort({ createdAt: -1 })
-          .populate('senderId', 'username role')
+          .populate('senderId', 'username name role')
           .lean();
 
         return {
@@ -325,6 +341,7 @@ export const getUserRooms = async (req, res) => {
                 (lastMessage.content.length > 50 ? '...' : ''),
               sender: {
                 username: lastMessage.senderId?.username || 'Unknown',
+                name: lastMessage.senderId?.name || 'Unknown',
                 role: lastMessage.senderId?.role || 'tenant',
               },
               timestamp: lastMessage.createdAt,
@@ -335,6 +352,7 @@ export const getUserRooms = async (req, res) => {
             .map((p) => ({
               userId: p.userId._id,
               username: p.userId.username,
+              nsme: p.userId.name,
               role: p.role,
             })),
           createdAt: room.createdAt,

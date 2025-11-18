@@ -2,11 +2,10 @@ import React, { useEffect, useState } from "react";
 import ChatSidebar from "./ChatSidebar";
 import ChatWindow from "../shared/ChatWindow";
 import { useChatStore } from "../../store/chatStore";
-import { chatApi } from "../../services/api";
 import { PlusCircle, Loader2 } from "lucide-react";
 
 export default function ChatPanel() {
-  const { fetchRooms, setCurrentRoom, currentRoom, fetchMessages } = useChatStore();
+  const { fetchRooms, createRoom, currentRoom, fetchMessages } = useChatStore();
   const [creating, setCreating] = useState(false);
 
   // Lấy danh sách phòng khi component mount
@@ -17,12 +16,7 @@ export default function ChatPanel() {
   const handleCreateRoom = async () => {
     try {
       setCreating(true);
-      const res = await chatApi.createRoom({ participants: [] });
-      if (res.success && res.data) {
-        await fetchRooms();
-        setCurrentRoom(res.data.roomCode);
-        await fetchMessages(res.data.roomCode);
-      }
+      await createRoom();
     } catch (err) {
       console.error("❌ Create room error:", err.message);
     } finally {

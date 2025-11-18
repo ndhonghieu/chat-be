@@ -67,6 +67,7 @@ export const loginController = async (req, res) => {
         user: {
           id: user._id,
           username: user.username,
+          name: user.name,
           email: user.email,
           role: user.role,
         },
@@ -159,6 +160,7 @@ export const refreshTokenController = async (req, res) => {
         user: {
           id: user._id,
           username: user.username,
+          name: user.name,
           email: user.email,
           role: user.role,
         },
@@ -198,6 +200,7 @@ export const createGuestToken = async (req, res) => {
     const payload = {
       userId: user.userId,
       username: user.username,
+      name: user.name,
       role: user.role,
       isGuest: true,
     };

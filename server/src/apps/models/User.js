@@ -4,21 +4,23 @@ import bcrypt from 'bcryptjs';
 
 const userSchema = new mongoose.Schema(
   {
-    // ========================================
     // BASIC INFO
-    // ========================================
     username: {
       type: String,
       required: true,
-      unique: true, // ✅ Đã tự động tạo index, KHÔNG cần schema.index() nữa
+      unique: true,
       trim: true,
       minlength: 3,
     },
 
     email: {
       type: String,
-      required: true,
-      unique: true, // ✅ Đã tự động tạo index, KHÔNG cần schema.index() nữa
+      required: function () {
+        return this.role !== 'system';
+      },
+      unique: function () {
+        return this.role !== 'system';
+      },
       lowercase: true,
       trim: true,
     },
@@ -48,21 +50,15 @@ const userSchema = new mongoose.Schema(
         return undefined;
       }
     },
-
-    // ========================================
     // ROLE - QUAN TRỌNG cho JWT & Socket Auth
-    // ========================================
     role: {
       type: String,
-      enum: ['tenant', 'staff', 'host'],
+      enum: ['tenant', 'staff', 'host', 'system'],
       default: 'tenant',
       required: true,
       index: true, //
     },
-
-    // ========================================
     // OPTIONAL FIELDS
-    // ========================================
     avatar: {
       type: String,
       default: null,
@@ -84,7 +80,7 @@ const userSchema = new mongoose.Schema(
     },
   },
   {
-    timestamps: true, // createdAt, updatedAt
+    timestamps: true,
   },
 );
 

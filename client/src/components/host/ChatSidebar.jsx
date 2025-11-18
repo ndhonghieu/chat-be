@@ -21,7 +21,7 @@ export default function ChatSidebar() {
         <h3 className="font-semibold text-gray-800 text-sm mb-2">Recent rooms</h3>
         {rooms && rooms.length > 0 ? (
           <div className="flex-1 bg-white rounded-xl shadow-sm border overflow-y-auto">
-            <RoomList onSelect={(code) => fetchMessages(code)} />
+            <RoomList onSelect={(room) => fetchMessages(room.roomCode)} />
           </div>
         ) : (
           <div className="flex-1 bg-gray-50 rounded-xl flex items-center justify-center text-gray-400 text-sm italic">

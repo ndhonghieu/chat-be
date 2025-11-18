@@ -28,6 +28,7 @@
         ├── 📁 pages/               # ChatPage, ConversationPage,...
         ├── 📁 contexts/            # SocketContext, AuthContext
         ├── 📁 services/            # Kết nối API + socket client
+        ├── 📁 store/               # Quản lý state + logic
         ├── 📁 utils/               # Hàm tiện ích
         ├── 📁 assets/              # Icon, avatar, etc.
         └── 📄 index.jsx            # Entry React app - khởi tạo router + context

@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { useChatStore } from "../../store/chatStore";
 import { useAuth } from "../../hooks/useAuth";
+import { formatTime } from "../../utils/formatTime";
 
 export default function RoomList({ onSelect }) {
   const { rooms, fetchRooms } = useChatStore();
@@ -20,7 +21,12 @@ export default function RoomList({ onSelect }) {
           className="p-2 border-none rounded-md cursor-pointer"
         >
           <div className="font-semibold text-sm">{room.roomCode}</div>
-          <div className="text-xs text-gray-500">{room.lastMessage}</div>
+          <div className="flex justify-between text-xs text-gray-500">
+            <span>
+              {room.lastMessage?.sender?.userId === user.userId ? "You" : room.lastMessage?.sender?.name}:
+              {room.lastMessage?.content ?? "No messages"}</span>
+            <span>{formatTime(room.lastMessage.timestamp)}</span>
+          </div>
         </div>
       ))}
     </div>
