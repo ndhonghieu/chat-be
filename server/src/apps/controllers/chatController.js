@@ -7,19 +7,24 @@ import { Message } from '../models/Message.js';
 /**
  * POST /api/chat/room
  * Tạo room mới
- */export const createRoom = async (req, res) => {
+ */
+export const createRoom = async (req, res) => {
   try {
     const { participants = [] } = req.body || {};
     const { user } = req;
+    const { role, userId } = user;
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    const { role, userId } = user;
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
 
     // ==========================
-    // 🔍 DEBUG USER / STAFF
+    // 🔍 DEBUG USER / STAFF (THÊM MỚI)
     // ==========================
     const totalUsers = await User.countDocuments({});
     const staffOnly = await User.find({ role: 'staff' });
@@ -34,9 +39,29 @@ import { Message } from '../models/Message.js';
       })),
     );
 
-    // ✅ TẠM THỜI: CHỌN STAFF CHỈ THEO ROLE, BỎ status/workday
-    const assignedStaff = staffOnly.length > 0 ? staffOnly[0] : null;
+    // Khởi tạo biến logic (GIỮ NGUYÊN)
+    let newParticipants = [];
+    let message = '';
 
+    const availableStaff = await User.find({
+      role: 'staff',
+      status: 'available',
+      workday: { $gte: startOfDay, $lte: endOfDay },
+    });
+
+    const assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
+
+    // Log thêm về availableStaff & assignedStaff (THÊM MỚI)
+    console.log('👔 availableStaff length =', availableStaff.length);
+    console.log(
+      '👔 availableStaff list =',
+      availableStaff.map((s) => ({
+        id: s._id.toString(),
+        username: s.username,
+        status: s.status,
+        workday: s.workday,
+      })),
+    );
     console.log(
       '👔 assignedStaff =',
       assignedStaff
@@ -48,14 +73,9 @@ import { Message } from '../models/Message.js';
         : null,
     );
 
-    // Khởi tạo biến logic
-    let newParticipants = [];
-    let message = '';
-
     switch (role) {
-      case 'tenant': {
-        newParticipants.push(user); // tenant
-
+      case 'tenant':
+        newParticipants.push(user);
         if (assignedStaff) {
           newParticipants.push({
             userId: assignedStaff._id,
@@ -67,9 +87,7 @@ import { Message } from '../models/Message.js';
           message = 'Room created, waiting for available staff';
         }
         break;
-      }
-
-      case 'staff': {
+      case 'staff':
         const invitedUsers = await User.find({
           _id: { $in: participants },
           role: { $in: ['tenant', 'host'] },
@@ -90,14 +108,11 @@ import { Message } from '../models/Message.js';
           });
         });
 
-        newParticipants.push(user); // staff tạo room
+        newParticipants.push(user);
         message = `Room created with ${invitedUsers.length} participant(s) added.`;
         break;
-      }
-
-      case 'host': {
-        newParticipants.push(user); // host
-
+      case 'host':
+        newParticipants.push(user);
         if (assignedStaff) {
           newParticipants.push({
             userId: assignedStaff._id,
@@ -109,8 +124,6 @@ import { Message } from '../models/Message.js';
           message = 'Room created, waiting for available staff';
         }
         break;
-      }
-
       default:
         return res
           .status(400)
@@ -136,21 +149,22 @@ import { Message } from '../models/Message.js';
       roomCode,
       participants: newParticipants,
       createdBy: userId || newParticipants[0].userId,
-      // tạm bỏ logic active/waiting theo staff, không quan trọng với FR 4.4
       status: assignedStaff ? 'active' : 'waiting',
     });
 
     const SYSTEM_USER_ID = new mongoose.Types.ObjectId('000000000000000000000000');
 
-    const responseData = { room };
+    if (assignedStaff) {
+      await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
+    }
 
+    const responseData = { room };
     await Message.create({
       roomCode,
       senderId: SYSTEM_USER_ID,
       content: message,
       type: 'text',
     });
-
     room.lastMessage = message;
     await room.save();
 
@@ -251,12 +265,12 @@ export const getRoomInfo = async (req, res) => {
     // ✅ Xử lý createdBy null
     const createdByData = room.createdBy
       ? {
-        userId: room.createdBy._id,
-        username: room.createdBy.username,
-        name: room.createdBy.name,
-        email: room.createdBy.email,
-        role: room.createdBy.role,
-      }
+          userId: room.createdBy._id,
+          username: room.createdBy.username,
+          name: room.createdBy.name,
+          email: room.createdBy.email,
+          role: room.createdBy.role,
+        }
       : null;
 
     // ✅ Xử lý participants với null check
@@ -362,16 +376,16 @@ export const getUserRooms = async (req, res) => {
           unreadCount,
           lastMessage: lastMessage
             ? {
-              content:
-                lastMessage.content.substring(0, 50) +
-                (lastMessage.content.length > 50 ? '...' : ''),
-              sender: {
-                username: lastMessage.senderId?.username || 'Unknown',
-                name: lastMessage.senderId?.name || 'Unknown',
-                role: lastMessage.senderId?.role || 'tenant',
-              },
-              timestamp: lastMessage.createdAt,
-            }
+                content:
+                  lastMessage.content.substring(0, 50) +
+                  (lastMessage.content.length > 50 ? '...' : ''),
+                sender: {
+                  username: lastMessage.senderId?.username || 'Unknown',
+                  name: lastMessage.senderId?.name || 'Unknown',
+                  role: lastMessage.senderId?.role || 'tenant',
+                },
+                timestamp: lastMessage.createdAt,
+              }
             : null,
           participants: room.participants
             .filter((p) => p.userId && p.userId._id)
