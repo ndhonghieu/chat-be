@@ -23,7 +23,23 @@ export const createRoom = async (req, res) => {
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
-    // Khởi tạo biến logic
+    // ==========================
+    // 🔍 DEBUG USER / STAFF (THÊM MỚI)
+    // ==========================
+    const totalUsers = await User.countDocuments({});
+    const staffOnly = await User.find({ role: 'staff' });
+
+    console.log('👤 Total users in THIS DB =', totalUsers);
+    console.log(
+      '👤 Staff records in THIS DB =',
+      staffOnly.map((s) => ({
+        id: s._id.toString(),
+        username: s.username,
+        status: s.status,
+      })),
+    );
+
+    // Khởi tạo biến logic (GIỮ NGUYÊN)
     let newParticipants = [];
     let message = '';
 
@@ -35,6 +51,28 @@ export const createRoom = async (req, res) => {
 
     const assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
 
+    // Log thêm về availableStaff & assignedStaff (THÊM MỚI)
+    console.log('👔 availableStaff length =', availableStaff.length);
+    console.log(
+      '👔 availableStaff list =',
+      availableStaff.map((s) => ({
+        id: s._id.toString(),
+        username: s.username,
+        status: s.status,
+        workday: s.workday,
+      })),
+    );
+    console.log(
+      '👔 assignedStaff =',
+      assignedStaff
+        ? {
+            id: assignedStaff._id.toString(),
+            username: assignedStaff.username,
+            status: assignedStaff.status,
+          }
+        : null,
+    );
+
     switch (role) {
       case 'tenant':
         newParticipants.push(user);
@@ -42,7 +80,7 @@ export const createRoom = async (req, res) => {
           newParticipants.push({
             userId: assignedStaff._id,
             name: assignedStaff.name,
-            role: 'staff'
+            role: 'staff',
           });
           message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
         } else {
@@ -66,7 +104,7 @@ export const createRoom = async (req, res) => {
           newParticipants.push({
             userId: u._id,
             name: u.name,
-            role: u.role
+            role: u.role,
           });
         });
 
@@ -79,7 +117,7 @@ export const createRoom = async (req, res) => {
           newParticipants.push({
             userId: assignedStaff._id,
             name: assignedStaff.name,
-            role: 'staff'
+            role: 'staff',
           });
           message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
         } else {
@@ -87,7 +125,9 @@ export const createRoom = async (req, res) => {
         }
         break;
       default:
-        return res.status(400).json({ success: false, message: 'Unsupported role for creating room' });
+        return res
+          .status(400)
+          .json({ success: false, message: 'Unsupported role for creating room' });
     }
 
     if (newParticipants.length === 0) {
@@ -112,7 +152,7 @@ export const createRoom = async (req, res) => {
       status: assignedStaff ? 'active' : 'waiting',
     });
 
-    const SYSTEM_USER_ID = new mongoose.Types.ObjectId("000000000000000000000000");
+    const SYSTEM_USER_ID = new mongoose.Types.ObjectId('000000000000000000000000');
 
     if (assignedStaff) {
       await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
@@ -123,7 +163,7 @@ export const createRoom = async (req, res) => {
       roomCode,
       senderId: SYSTEM_USER_ID,
       content: message,
-      type: "text"
+      type: 'text',
     });
     room.lastMessage = message;
     await room.save();
@@ -225,12 +265,12 @@ export const getRoomInfo = async (req, res) => {
     // ✅ Xử lý createdBy null
     const createdByData = room.createdBy
       ? {
-        userId: room.createdBy._id,
-        username: room.createdBy.username,
-        name: room.createdBy.name,
-        email: room.createdBy.email,
-        role: room.createdBy.role,
-      }
+          userId: room.createdBy._id,
+          username: room.createdBy.username,
+          name: room.createdBy.name,
+          email: room.createdBy.email,
+          role: room.createdBy.role,
+        }
       : null;
 
     // ✅ Xử lý participants với null check
@@ -336,16 +376,16 @@ export const getUserRooms = async (req, res) => {
           unreadCount,
           lastMessage: lastMessage
             ? {
-              content:
-                lastMessage.content.substring(0, 50) +
-                (lastMessage.content.length > 50 ? '...' : ''),
-              sender: {
-                username: lastMessage.senderId?.username || 'Unknown',
-                name: lastMessage.senderId?.name || 'Unknown',
-                role: lastMessage.senderId?.role || 'tenant',
-              },
-              timestamp: lastMessage.createdAt,
-            }
+                content:
+                  lastMessage.content.substring(0, 50) +
+                  (lastMessage.content.length > 50 ? '...' : ''),
+                sender: {
+                  username: lastMessage.senderId?.username || 'Unknown',
+                  name: lastMessage.senderId?.name || 'Unknown',
+                  role: lastMessage.senderId?.role || 'tenant',
+                },
+                timestamp: lastMessage.createdAt,
+              }
             : null,
           participants: room.participants
             .filter((p) => p.userId && p.userId._id)
