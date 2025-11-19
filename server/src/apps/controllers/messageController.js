@@ -201,6 +201,106 @@ export const createMessage = async (req, res) => {
         role: user.role || 'tenant',
       };
     }
+    try {
+      console.log('🚩 [REST] ENTER NOTIFY BLOCK for room', roomId);
+
+      const io = req.app.get('io'); // <- rất quan trọng: server.js phải set
+      console.log('🧪 [REST] io exists =', !!io);
+
+      console.log(
+        '👥 [REST] Room participants (for notify):',
+        room.participants.map((p) => ({
+          userId: p.userId?.toString ? p.userId.toString() : p.userId,
+          role: p.role,
+        })),
+      );
+
+      for (const participant of room.participants) {
+        const recipientId = participant.userId.toString();
+
+        // Bỏ qua người gửi
+        if (recipientId === userId.toString()) continue;
+
+        const sockets = onlineUsers.get(recipientId);
+
+        // CASE 1: OFFLINE → PUSH + EMAIL (MOCK)
+        if (!sockets || sockets.size === 0) {
+          console.log(
+            `🔵 [REST] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
+          );
+
+          const preview80 =
+            content.length > 80 ? content.slice(0, 77) + '...' : content;
+
+          await sendPushNotification({
+            recipientId,
+            title: 'Tin nhắn mới',
+            message: preview80,
+            data: {
+              roomCode: roomId,
+              messageId: message._id.toString(),
+              senderId: userId,
+            },
+          });
+
+          await sendEmailNotification({
+            recipientId,
+            title: `Tin nhắn mới từ ${senderData.username}`,
+            message: content,
+            data: {
+              roomCode: roomId,
+              messageId: message._id.toString(),
+              senderId: userId,
+            },
+          });
+
+          continue; // sang participant khác
+        }
+
+        // CASE 2: ONLINE nhưng đang mở đúng room → không notify
+        let isViewing = false;
+        for (const socketId of sockets) {
+          if (
+            activeRooms.has(socketId) &&
+            activeRooms.get(socketId).has(roomId)
+          ) {
+            isViewing = true;
+            break;
+          }
+        }
+
+        if (isViewing) {
+          console.log(
+            `👁️ [REST] User ${recipientId} đang xem room ${roomId} → không gửi notification`,
+          );
+          continue;
+        }
+
+        // CASE 3: ONLINE nhưng không mở room → gửi in-app notification
+        if (io) {
+          io.to(`user:${recipientId}`).emit('new_message_notification', {
+            roomCode: roomId,
+            messageId: message._id.toString(),
+            sender: {
+              userId: senderData.userId.toString(),
+              username: senderData.username,
+              role: senderData.role,
+            },
+            preview:
+              content.length > 50 ? content.slice(0, 47) + '...' : content,
+            timestamp: message.createdAt,
+          });
+
+          console.log(
+            `🔔 [REST] In-app notification sent to user ${recipientId} (${sockets.size} tab(s))`,
+          );
+        } else {
+          console.warn('⚠️ [REST] io not found on app when sending notification');
+        }
+      }
+    } catch (notifyErr) {
+      console.error('❌ [REST] Error sending notification:', notifyErr);
+    }
 
     return res.status(201).json({
       success: true,

@@ -1,12 +1,15 @@
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import { checkRoomAccess } from '../lib/roomAccess.js';
-
+import {
+  sendPushNotification,
+  sendEmailNotification,
+} from '../lib/notificationService.mock.js';
 // ========================================
 // GLOBAL TRACKING MAPS
 // ========================================
-const onlineUsers = new Map(); // userId -> Set of socketIds (support multiple tabs)
-const activeRooms = new Map(); // socketId -> Set of roomCodes (per socket tracking)
+export const onlineUsers = new Map(); // userId -> Set of socketIds (support multiple tabs)
+export const activeRooms = new Map(); // socketId -> Set of roomCodes (per socket tracking)
 const typingTimeouts = new Map(); // "userId:roomCode" -> timeoutId
 
 // ========================================
@@ -120,6 +123,13 @@ export const registerChatEvents = (io) => {
         console.log(`👁️ Socket ${socket.id} is now viewing room ${roomCode}`);
 
         // Broadcast notifications
+        socket.emit('room_joined', {
+          roomCode,
+          message: 'Successfully joined room',
+          participants: room.participants.length,
+          role: userRole,
+        });
+
         if (userRole === 'host') {
           socket.to(roomCode).emit('host_joined', {
             userId,
@@ -152,12 +162,7 @@ export const registerChatEvents = (io) => {
           console.log(`👤 ${user.name} (${userRole}) joined room: ${roomCode}`);
         }
 
-        socket.emit('room_joined', {
-          roomCode,
-          message: 'Successfully joined room',
-          participants: room.participants.length,
-          role: userRole,
-        });
+        
       } catch (error) {
         console.error('❌ Error joining room:', error);
         socket.emit('error_message', {
@@ -215,17 +220,23 @@ export const registerChatEvents = (io) => {
     // ========================================
     socket.on('send_message', async (data) => {
       try {
-        const { roomCode, content } = data;
+         const { roomCode, content, type = 'text' } = data;
         const senderId = socket.user.userId;
 
         if (!roomCode || !content) {
-          return socket.emit('error_message', { message: 'Invalid message payload' });
+           return socket.emit('error_message', {
+            event: 'send_message',
+            message: 'roomCode and content are required',
+          });
         }
 
         // Xác thực quyền truy cập phòng
         const access = await checkRoomAccess(roomCode, socket.user);
         if (!access.allowed) {
-          return socket.emit('error_message', { message: access.reason || 'Access denied' });
+           return socket.emit('error_message', {
+            event: 'send_message',
+            message: access.reason || 'Access denied',
+          });
         }
 
         // Lưu message vào DB
@@ -233,7 +244,7 @@ export const registerChatEvents = (io) => {
           roomCode,
           senderId,
           content,
-          type: 'text',
+          type,
           isSeen: false,
         });
 
@@ -259,35 +270,101 @@ export const registerChatEvents = (io) => {
         // ========================================
         const room = await Room.findOne({ roomCode });
 
-        if (room) {
-          room.participants.forEach((participant) => {
+         if (room) {
+          
+          console.log('🚩 [socket] ENTER NOTIFY BLOCK for room', roomCode);
+          console.log(
+            '👥 [socket] Room participants:',
+            room.participants.map((p) => ({
+              userId: p.userId?.toString ? p.userId.toString() : p.userId,
+              role: p.role,
+            })),
+          );
+
+          for (const participant of room.participants) {
             const recipientId = participant.userId.toString();
 
-            // Skip người gửi
-            if (recipientId === senderId.toString()) return;
+            
+            // skip sender
+            if (recipientId === senderId.toString()) {
+              console.log('🧪 [socket notify] skip sender', recipientId);
+              continue;
+            }
 
             // ✅ Check user có online không (any tab)
             const recipientSockets = onlineUsers.get(recipientId);
-            if (!recipientSockets || recipientSockets.size === 0) {
-              console.log(`🔵 User ${recipientId} is offline, skipping notification`);
-              return;
+            
+            const socketsCount = recipientSockets ? recipientSockets.size : 0;
+
+            console.log(
+              `🧪 [socket notify] recipient ${recipientId} socketsCount =`,
+              socketsCount,
+            );
+
+            // CASE 1: OFFLINE → MOCK PUSH + EMAIL
+            if (!recipientSockets || socketsCount === 0) {
+              console.log(
+                `🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
+              );
+
+              const preview80 =
+                content.length > 80 ? content.slice(0, 77) + '...' : content;
+
+              await sendPushNotification({
+                recipientId,
+                title: 'Tin nhắn mới',
+                message: preview80,
+                data: {
+                  roomCode,
+                  messageId: message._id.toString(),
+                  senderId,
+                },
+              });
+
+              await sendEmailNotification({
+                recipientId,
+                title: `Tin nhắn mới từ ${message.senderId.username}`,
+                message: content,
+                data: {
+                  roomCode,
+                  messageId: message._id.toString(),
+                  senderId,
+                },
+              });
+
+              // tiếp participant khác
+              continue;
             }
 
             // ✅ Check user có đang xem chat trong BẤT KỲ tab nào không
+            // CASE 2: ONLINE nhưng đang xem room → không notify
             let isViewingInAnyTab = false;
-            for (const socketId of recipientSockets) {
-              if (activeRooms.has(socketId) && activeRooms.get(socketId).has(roomCode)) {
+           
+            for (const sid of recipientSockets) {
+              if (
+                activeRooms.has(sid) &&
+                activeRooms.get(sid).has(roomCode)
+              ) {
                 isViewingInAnyTab = true;
                 break;
               }
             }
 
+            console.log(
+              `🧪 [socket notify] isViewing for ${recipientId} =`,
+              isViewingInAnyTab,
+            );
+
             if (isViewingInAnyTab) {
-              console.log(`👁️ User ${recipientId} is viewing chat in at least one tab, no popup`);
-              return;
+              
+              console.log(
+                `👁️ [socket] User ${recipientId} đang xem room ${roomCode} → không gửi notification`,
+              );
+              continue;
             }
 
             // ✅ Emit notification đến TẤT CẢ tabs của user
+            // CASE 3: ONLINE nhưng không mở room → in-app notification
             io.to(`user:${recipientId}`).emit('new_message_notification', {
               roomCode,
               messageId: message._id.toString(),
@@ -296,14 +373,17 @@ export const registerChatEvents = (io) => {
                 username: message.senderId.username,
                 role: message.senderId.role,
               },
-              preview: content.substring(0, 50) + (content.length > 50 ? '...' : ''),
+              preview:
+                content.length > 50 ? content.slice(0, 47) + '...' : content,
               timestamp: message.createdAt,
             });
 
             console.log(
-              `🔔 Notification sent to user ${recipientId} (${recipientSockets.size} tab(s))`,
+              
+              `🔔 [socket] In-app notification sent to user ${recipientId} (${socketsCount} tab(s))`,
             );
-          });
+          
+          }
         }
 
         // Broadcast message to room
