@@ -48,16 +48,16 @@ export default function TenantChatSidebar({ onSelectRoom }) {
       </div>
 
       {/* Room List */}
-      <div>
+      <div className="flex flex-col flex-1">
         <h3 className="font-semibold text-gray-800 text-lg mb-1">Recent</h3>
-        {rooms && rooms.length > 0 && (
+
+        {rooms && rooms.length > 0 ? (
           <div className="flex-1 bg-gray-50 rounded-xl p-4 overflow-y-auto">
             <RoomList onSelect={handleSelectRoom} />
           </div>
-        )}
-        {(!rooms || rooms.length === 0) && (
-          <div className="flex-1 bg-gray-50 rounded-xl flex items-center justify-center text-gray-500 italic">
-            No recent chats
+        ) : (
+          <div className="flex-1 bg-gray-50 rounded-xl flex items-center justify-center p-4">
+            <span className="text-gray-500 italic">No recent chats</span>
           </div>
         )}
       </div>

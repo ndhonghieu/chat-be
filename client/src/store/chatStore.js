@@ -43,7 +43,7 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  createRoom: async (payload) => {
+  createRoom: async () => {
     try {
       const res = await chatApi.createRoom({ participants: [] });
       if (res?.data) {
