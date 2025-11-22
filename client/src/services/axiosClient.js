@@ -1,4 +1,5 @@
 import axios from "axios";
+import Cookies from 'js-cookie';
 
 const axiosClient = axios.create({
   baseURL: process.env.API_BASE || "http://localhost:4000/api",
@@ -6,7 +7,7 @@ const axiosClient = axios.create({
 });
 
 axiosClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+  const token = Cookies.get("accessToken");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -16,7 +17,7 @@ axiosClient.interceptors.response.use(
   (err) => {
     if (err.response?.status === 401) {
       console.warn("⚠️ Unauthorized — fallback to guest mode");
-      localStorage.removeItem("accessToken");
+      Cookies.remove("accessToken");
     }
     return Promise.reject(err);
   }
