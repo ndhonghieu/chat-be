@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useEffect } from "react";
 import RoomList from "../shared/RoomList";
 import { useChatStore } from "../../store/chatStore";
 import { SendHorizonal } from "lucide-react";
+import { useAuth } from "../../hooks/useAuth";
 
 export default function TenantChatSidebar({ onSelectRoom }) {
-  const { rooms, createRoom } = useChatStore();
+  const { rooms, createRoom, fetchRooms } = useChatStore();
+  const { user } = useAuth();
 
   const handleCreateConversation = async () => {
     try {
@@ -22,6 +24,10 @@ export default function TenantChatSidebar({ onSelectRoom }) {
   const handleSelectRoom = async (room) => {
     onSelectRoom(room.roomCode);
   };
+
+  useEffect(() => {
+    fetchRooms(user.userId);
+  }, [fetchRooms, user])
 
   return (
     <div className="flex flex-col h-full p-4 gap-4">

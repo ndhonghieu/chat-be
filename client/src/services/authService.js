@@ -15,9 +15,11 @@ export const initGuest = async (setUser, setAccessToken) => {
   }
 };
 
-export const refreshTokenAPI = async (refreshToken) => {
+export const refreshTokenAPI = async () => {
   try {
-    const res = await authApi.refresh(refreshToken);
+    const res = await authApi.refresh(null, {
+      withCredentials: true
+    });
     if (res?.success) {
       return res.data;
     }

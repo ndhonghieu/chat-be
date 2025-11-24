@@ -15,7 +15,7 @@ export const useChatStore = create((set, get) => ({
       const res = await chatApi.getRooms(userId);
       if (res.success) {
         set((state) => {
-          const mergedRooms = res.data.rooms.map(newRoom => {
+          const mergedRooms = res.data.conversations.map(newRoom => {
             const existing = state.rooms.find(r => r.roomCode === newRoom.roomCode);
             return existing ? { ...existing, ...newRoom } : newRoom;
           });
