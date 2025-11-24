@@ -417,3 +417,158 @@ export const getUserRooms = async (req, res) => {
     });
   }
 };
+
+/**
+ * GET /api/chat/conversations/:userId
+ * Lấy danh sách tất cả các phòng chat của người dùng với lastMessage và unseenCount
+ */
+export const getUserConversations = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const currentUser = req.user;
+    const currentUserId = currentUser.userId || currentUser._id;
+
+    // Validation
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'userId is required',
+      });
+    }
+
+    // Authorization: Chỉ cho phép user xem conversations của chính mình
+    // Hoặc host/staff có thể xem của người khác
+    if (
+      userId.toString() !== currentUserId.toString() &&
+      !['host', 'staff'].includes(currentUser.role)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have permission to view these conversations',
+      });
+    }
+
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+
+    // Tìm tất cả rooms mà user tham gia
+    const rooms = await Room.find({
+      'participants.userId': userObjectId,
+    })
+      .populate('participants.userId', 'username name email role avatar')
+      .populate('createdBy', 'username name email role')
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    // Xử lý từng room để lấy lastMessage và unseenCount
+    const conversations = await Promise.all(
+      rooms.map(async (room) => {
+        const roomCode = room.roomCode;
+
+        // 1. Lấy tin nhắn cuối cùng
+        const lastMessage = await Message.findOne({
+          roomCode,
+        })
+          .sort({ createdAt: -1 })
+          .populate('senderId', 'username name role avatar')
+          .lean();
+
+        // 2. Đếm số tin nhắn chưa đọc (unseenCount)
+        // Tin nhắn chưa đọc = tin nhắn không phải do user gửi + user chưa có trong seenBy
+        const unseenCount = await Message.countDocuments({
+          roomCode,
+          senderId: { $ne: userObjectId },
+          'seenBy.userId': { $ne: userObjectId },
+        });
+
+        // 3. Xác định loại chat
+        const participantCount = room.participants.length;
+        const roles = room.participants.map((p) => p.role);
+
+        let chatType = 'unknown';
+        if (participantCount === 1) chatType = 'waiting';
+        else if (participantCount === 2) chatType = '1-1';
+        else if (participantCount === 3) chatType = 'group';
+
+        // 4. Lấy thông tin participants (loại bỏ những participant không hợp lệ)
+        const participants = room.participants
+          .filter((p) => p.userId && p.userId._id)
+          .map((p) => ({
+            userId: p.userId._id,
+            username: p.userId.username,
+            name: p.userId.name,
+            role: p.role,
+            avatar: p.userId.avatar || null,
+          }));
+
+        // 5. Format lastMessage
+        const lastMessageData = lastMessage
+          ? {
+              messageId: lastMessage._id,
+              content: lastMessage.content,
+              contentPreview:
+                lastMessage.content.length > 100
+                  ? lastMessage.content.substring(0, 97) + '...'
+                  : lastMessage.content,
+              type: lastMessage.type || 'text',
+              sender: lastMessage.senderId
+                ? {
+                    userId: lastMessage.senderId._id,
+                    username: lastMessage.senderId.username,
+                    name: lastMessage.senderId.name,
+                    role: lastMessage.senderId.role,
+                    avatar: lastMessage.senderId.avatar || null,
+                  }
+                : null,
+              timestamp: lastMessage.createdAt,
+              isSeen: lastMessage.isSeen || false,
+            }
+          : null;
+
+        return {
+          roomCode,
+          chatType,
+          status: room.status || 'active',
+          participantCount,
+          participants,
+          lastMessage: lastMessageData,
+          unseenCount,
+          createdBy: room.createdBy
+            ? {
+                userId: room.createdBy._id,
+                username: room.createdBy.username,
+                name: room.createdBy.name,
+                role: room.createdBy.role,
+              }
+            : null,
+          createdAt: room.createdAt,
+          updatedAt: room.updatedAt,
+        };
+      }),
+    );
+
+    // Sắp xếp: Rooms có tin nhắn chưa đọc lên đầu, sau đó theo thời gian cập nhật
+    conversations.sort((a, b) => {
+      if (a.unseenCount > 0 && b.unseenCount === 0) return -1;
+      if (a.unseenCount === 0 && b.unseenCount > 0) return 1;
+      return new Date(b.updatedAt) - new Date(a.updatedAt);
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Conversations retrieved successfully',
+      data: {
+        userId,
+        conversations,
+        total: conversations.length,
+        totalUnseen: conversations.reduce((sum, conv) => sum + conv.unseenCount, 0),
+      },
+    });
+  } catch (error) {
+    console.error('❌ Error getting user conversations:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while fetching conversations',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined,
+    });
+  }
+};
