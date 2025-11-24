@@ -10,7 +10,6 @@ import {
 import {
   createRoom,
   getRoomInfo,
-  getUserRooms,
   getUserConversations,
 } from '../apps/controllers/chatController.js';
 import { authOrGuest } from '../apps/middlewares/authOrGuest.js';
@@ -19,9 +18,6 @@ const router = express.Router();
 
 // POST /api/chat/room - Tạo room mới
 router.post('/room', authOrGuest, createRoom);
-
-// GET /api/chat/rooms - Lấy danh sách rooms của user
-router.get('/rooms/:userId', authOrGuest, getUserRooms);
 
 // GET /api/chat/room/:roomId - Lấy thông tin room (sau khi join qua Socket)
 router.get('/room/:roomId', authOrGuest, getRoomInfo);
