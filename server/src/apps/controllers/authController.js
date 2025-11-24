@@ -105,43 +105,25 @@ export const refreshTokenController = async (req, res) => {
       });
     }
 
-    // ✅ REAL USER: Tìm user trong database
-    const user = await User.findById(decoded.userId);
+    if (!decoded.isGuest) {
+      const user = await User.findById(decoded.userId);
 
-    // ❌ COMMENT MOCK DATA:
-    // const user = {
-    //   _id: decoded.userId,
-    //   username: 'test_user',
-    //   email: 'test@example.com',
-    //   status: 'active',
-    //   role: 'tenant',
-    // };
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found",
+        });
+      }
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found',
-      });
+      if (!user.isActive) {
+        return res.status(403).json({
+          success: false,
+          message: "Account has been deactivated",
+        });
+      }
     }
-
-    // ✅ CHECK isActive thay vì status === 'banned'
-    if (!user.isActive) {
-      return res.status(403).json({
-        success: false,
-        message: 'Account has been deactivated',
-      });
-    }
-
-    // ❌ COMMENT CODE CŨ:
-    // if (user.status === 'banned') {
-    //   return res.status(403).json({
-    //     success: false,
-    //     message: 'Account has been banned',
-    //   });
-    // }
-
     // Generate new tokens
-    const tokens = generateTokens(user);
+    const tokens = generateTokens(decoded);
 
     // Set new refresh token in cookie
     res.cookie('refreshToken', tokens.refreshToken, {
@@ -195,13 +177,12 @@ export const logoutController = async (req, res) => {
 
 export const createGuestToken = async (req, res) => {
   try {
-    const { user } = req;
-
+    const guestId = new mongoose.Types.ObjectId();
     const payload = {
-      userId: user.userId,
-      username: user.username,
-      name: user.name,
-      role: user.role,
+      userId: guestId.toString(),
+      username: `guest_${guestId.toString().slice(-6)}`,
+      name: `guest_${guestId.toString().slice(-6)}`,
+      role: 'tenant',
       isGuest: true,
     };
 

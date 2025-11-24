@@ -13,24 +13,23 @@ import {
   getUserConversations,
   countUnseenAll,
 } from '../apps/controllers/chatController.js';
-import { authOrGuest } from '../apps/middlewares/authOrGuest.js';
 
 const router = express.Router();
 
 // POST /api/chat/room - Tạo room mới
-router.post('/room', authOrGuest, createRoom);
+router.post('/room', authenticate, createRoom);
 
 // GET /api/chat/room/:roomId - Lấy thông tin room (sau khi join qua Socket)
-router.get('/room/:roomId', authOrGuest, getRoomInfo);
+router.get('/room/:roomId', authenticate, getRoomInfo);
 
 // GET /api/chat/conversations/:userId - Lấy danh sách conversations/rooms của user
-router.get('/conversations/:userId', authOrGuest, getUserConversations);
+router.get('/conversations/:userId', authenticate, getUserConversations);
 
 // GET /api/chat/room/:roomId/messages - Lấy lịch sử tin nhắn
-router.get('/room/:roomId/messages', authOrGuest, getMessagesByRoomId);
+router.get('/room/:roomId/messages', authenticate, getMessagesByRoomId);
 
 // POST /api/chat/room/:roomId/messages - Tạo tin nhắn (optional, nên dùng Socket)
-router.post('/room/:roomId/messages', authOrGuest, createMessage);
+router.post('/room/:roomId/messages', authenticate, createMessage);
 
 // PUT /api/chat/room/:roomId/messages/seen - Mark messages as seen (REST API)
 router.put('/room/:roomId/messages/seen', authenticate, markMessagesAsSeen);
@@ -42,6 +41,6 @@ router.get('/room/:roomId/unread-count', authenticate, getUnreadCount);
 router.get('/unseen/total/:userId', authenticate, countUnseenAll);
 
 // POST /api/chat/messages/read/:roomId - Mark all messages in a room as seen (kept as GET in current codebase)
-router.get('/messages/read/:roomId', authOrGuest, markAllMessagesAsSeen);
+router.get('/messages/read/:roomId', authenticate, markAllMessagesAsSeen);
 
 export default router;

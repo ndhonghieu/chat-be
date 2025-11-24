@@ -20,7 +20,10 @@ export const useChatSocket = (roomCode) => {
     if (msg.sender?.userId === currentUserId) return;
     addMessage(msg);
   }, [addMessage, user.userId, user._id]);
-  const handleTyping = useCallback(({ userId, isTyping }) => setTyping(userId, isTyping), [setTyping]);
+
+  const handleTyping = useCallback(({ userId }) => setTyping(userId, true), [setTyping]);
+
+  const handleStopTyping = useCallback(({ userId }) => setTyping(userId, false), [setTyping]);
 
   useEffect(() => {
     if (!roomCode) return;
@@ -29,7 +32,8 @@ export const useChatSocket = (roomCode) => {
     if (currentRoomRef.current && currentRoomRef.current !== roomCode) {
       socket.emit("leave_room", currentRoomRef.current);
       socket.off("receive_message", handleReceive);
-      socket.off("typing", handleTyping);
+      socket.off("user_typing", handleTyping);
+      socket.off("user_stop_typing", handleStopTyping);
     }
 
 
@@ -39,13 +43,15 @@ export const useChatSocket = (roomCode) => {
 
     // Set up listeners
     socket.on("receive_message", handleReceive);
-    socket.on("typing", handleTyping);
+    socket.on("user_typing", handleTyping);
+    socket.on("user_stop_typing", handleStopTyping);
 
     return () => {
       socket.off("receive_message", handleReceive);
-      socket.off("typing", handleTyping);
+      socket.off("user_typing", handleTyping);
+      socket.off("user_stop_typing", handleStopTyping);
     };
-  }, [roomCode, handleReceive, handleTyping]);
+  }, [roomCode, handleReceive, handleTyping, handleStopTyping]);
 
   useEffect(() => {
     socket.on("receive_message", handleReceive);
@@ -89,6 +95,15 @@ export const useChatSocket = (roomCode) => {
       console.log("Error sending message: ", error);
 
     }
-  }, [addMessage, createMessage]);
-  return { sendMessage, leaveRoom };
+  }, [addMessage, createMessage, user]);
+
+  const sendTyping = () => {
+    socket.emit("typing", roomCode);
+  };
+
+  const stopTyping = () => {
+    socket.emit("stop_typing", roomCode);
+  };
+
+  return { sendMessage, leaveRoom, sendTyping, stopTyping };
 };

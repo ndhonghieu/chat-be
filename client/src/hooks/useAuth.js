@@ -29,7 +29,7 @@ export const useAuth = () => {
   useEffect(() => {
     try {
       const data = JSON.stringify(user);
-      Cookies.set("user", data, { expires: 7 });
+      Cookies.set("user", data);
       accessToken && Cookies.set("accessToken", accessToken);
     } catch (e) {
       console.error("⚠️ Failed to save user/token:", e);
@@ -42,6 +42,7 @@ export const useAuth = () => {
       const result = await refreshTokenAPI();
       setAccessToken(result.accessToken);
       Cookies.set("accessToken", result.accessToken);
+      Cookies.set("refreshToken", result.refreshToken);
       return result.accessToken;
     } catch (err) {
       logout();
@@ -49,7 +50,7 @@ export const useAuth = () => {
     }
   };
 
-  // 4) API wrapper có auto-refresh
+  // API wrapper có auto-refresh
   const authFetch = async (url, options = {}) => {
     let token = accessToken;
 
@@ -60,7 +61,7 @@ export const useAuth = () => {
 
     return fetch(url, {
       ...options,
-      credentials: "include", // ❗ Bắt buộc để cookie refreshToken gửi lên server
+      credentials: "include",
       headers: {
         ...(options.headers || {}),
         Authorization: `Bearer ${token}`,
