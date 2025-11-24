@@ -1,4 +1,3 @@
-// src/apps/controllers/chatController.js
 import mongoose from 'mongoose';
 import { Room } from '../models/Room.js';
 import { User } from '../models/User.js';
@@ -496,6 +495,66 @@ export const getUserConversations = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Server error while fetching conversations',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined,
+    });
+  }
+};
+
+/**
+ * GET /api/chat/unseen/total/:userId
+ * Đếm tổng số tin nhắn chưa đọc trên tất cả các phòng của user
+ * Yêu cầu: Authorization: Bearer <token>
+ * - Nếu requester là host/staff thì có thể xem tổng của user khác
+ * - Nếu requester là tenant thì chỉ được xem tổng của chính họ
+ */
+export const countUnseenAll = async (req, res) => {
+  try {
+    const { userId: paramUserId } = req.params;
+    const tokenUserId = req.user && (req.user.userId || req.user._id);
+    const requesterRole = req.user && req.user.role;
+
+    if (!tokenUserId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (!paramUserId) {
+      return res.status(400).json({ success: false, message: 'userId param is required' });
+    }
+
+    // Nếu requester không phải host/staff thì chỉ cho phép xem chính họ
+    if (tokenUserId.toString() !== paramUserId.toString() && !['host', 'staff'].includes(requesterRole)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: token user mismatch' });
+    }
+
+    // Convert to ObjectId
+    let userObjectId;
+    try {
+      userObjectId = new mongoose.Types.ObjectId(paramUserId);
+    } catch (err) {
+      return res.status(400).json({ success: false, message: 'Invalid userId format' });
+    }
+
+    // Lấy tất cả roomCodes mà user tham gia
+    const rooms = await Room.find({ 'participants.userId': userObjectId }, { roomCode: 1 }).lean();
+    const roomCodes = rooms.map((r) => r.roomCode).filter(Boolean);
+
+    if (!roomCodes || roomCodes.length === 0) {
+      return res.status(200).json({ success: true, totalUnseen: 0 });
+    }
+
+    // Đếm messages chưa seen: sender != user && seenBy.userId không chứa user
+    const totalUnseen = await Message.countDocuments({
+      roomCode: { $in: roomCodes },
+      senderId: { $ne: userObjectId },
+      'seenBy.userId': { $ne: userObjectId },
+    });
+
+    return res.status(200).json({ success: true, totalUnseen });
+  } catch (error) {
+    console.error('❌ Error countUnseenAll:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while counting unseen messages',
       error: process.env.NODE_ENV === 'development' ? error.message : undefined,
     });
   }
