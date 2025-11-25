@@ -1,9 +1,7 @@
 import { io } from "socket.io-client";
+import Cookies from 'js-cookie';
 
 const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || "http://localhost:4000";
-// Hard-coded token for testing
-const TEMP_ACCESS_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2OTA1ZjJiMzI5ZDcyODVmNzcxN2ZiMjciLCJlbWFpbCI6InRlbmFudEBleGFtcGxlLmNvbSIsInVzZXJuYW1lIjoidGVuYW50X3VzZXIiLCJyb2xlIjoidGVuYW50In0.BD_bMRBPg4cWX3OKOeFHYawAIh1-DXF3Vcbx6F7qhCY";
-
 
 // Khởi tạo Socket.IO client
 const socket = io(SOCKET_URL, {
@@ -12,7 +10,7 @@ const socket = io(SOCKET_URL, {
   transports: ["websocket"],
   auth: (cb) => {
     // JWT lấy từ hệ thống booking (đã login)
-    const token = localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken") || TEMP_ACCESS_TOKEN;
+    const token = Cookies.get("accessToken");
     cb({ token });
   },
 });
@@ -28,15 +26,11 @@ socket.on("connect_error", (err) => {
 });
 
 socket.on("disconnect", (reason) => {
-  console.warn("Disconnected: ", reason);
+  console.warn("Socket disconnected: ", reason);
 });
 
 socket.on("token_expired", () => {
-  console.log("Token expired, please refresh");
+  console.warn("Token expired, please refresh");
 });
-
-socket.on("send_message", async (msg) => {
-  io.to(msg.roomCode).emit("receive_message", msg);
-})
 
 export default socket;
