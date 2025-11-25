@@ -4,7 +4,7 @@ import { useChatStore } from "../store/chatStore";
 import { useAuth } from "./useAuth";
 
 export const useChatSocket = (roomCode) => {
-  const { addMessage, setTyping, createMessage } = useChatStore();
+  const { addMessage, setTyping, createMessage, updateSeenMessages } = useChatStore();
   const currentRoomRef = useRef(null);
   const { user } = useAuth();
 
@@ -15,7 +15,7 @@ export const useChatSocket = (roomCode) => {
     }
   }, []);
 
-  const handleReceive = useCallback((msg) => {
+  const handleNewMessage = useCallback((msg) => {
     const currentUserId = user.userId || user._id;
     if (msg.sender?.userId === currentUserId) return;
     addMessage(msg);
@@ -25,49 +25,57 @@ export const useChatSocket = (roomCode) => {
 
   const handleStopTyping = useCallback(({ userId }) => setTyping(userId, false), [setTyping]);
 
+  const handleSeenMessages = useCallback(({
+    messageIds,
+    fullySeenMessageIds,
+    seenBy
+  }) => {
+    updateSeenMessages({
+      messageIds,
+      fullySeenMessageIds: fullySeenMessageIds || [],
+      userId: seenBy?.userId,
+    });
+  }, [updateSeenMessages]);
+
   useEffect(() => {
     if (!roomCode) return;
 
     // có room cũ -> leave 
     if (currentRoomRef.current && currentRoomRef.current !== roomCode) {
       socket.emit("leave_room", currentRoomRef.current);
-      socket.off("receive_message", handleReceive);
-      socket.off("user_typing", handleTyping);
-      socket.off("user_stop_typing", handleStopTyping);
     }
-
 
     // Join room mới
     socket.emit("join_room", roomCode);
     currentRoomRef.current = roomCode;
 
     // Set up listeners
-    socket.on("receive_message", handleReceive);
+    socket.on("new_message", handleNewMessage);
     socket.on("user_typing", handleTyping);
     socket.on("user_stop_typing", handleStopTyping);
+    socket.on("messages_seen", handleSeenMessages);
 
     return () => {
-      socket.off("receive_message", handleReceive);
+      socket.off("new_message", handleNewMessage);
       socket.off("user_typing", handleTyping);
       socket.off("user_stop_typing", handleStopTyping);
+      socket.off("messages_seen", handleSeenMessages);
     };
-  }, [roomCode, handleReceive, handleTyping, handleStopTyping]);
-
-  useEffect(() => {
-    socket.on("receive_message", handleReceive);
-    return () => {
-      socket.off("receive_message", handleReceive);
-    };
-  }, [handleReceive])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomCode]);
 
   const leaveRoom = useCallback(() => {
-    if (currentRoomRef.current) {
-      socket.emit("leave_room", currentRoomRef.current);
-      socket.off("receive_message", handleReceive);
-      socket.off("typing", handleTyping);
-      currentRoomRef.current = null;
-    }
-  }, [handleReceive, handleTyping]);
+    if (!currentRoomRef.current) return;
+
+    socket.emit("leave_room", currentRoomRef.current);
+
+    socket.off("new_message", handleNewMessage);
+    socket.off("user_typing", handleTyping);
+    socket.off("user_stop_typing", handleStopTyping);
+
+    currentRoomRef.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sendMessage = useCallback(async (msg) => {
     if (!msg.roomCode || !msg.content?.trim()) return;
@@ -98,12 +106,23 @@ export const useChatSocket = (roomCode) => {
   }, [addMessage, createMessage, user]);
 
   const sendTyping = () => {
-    socket.emit("typing", roomCode);
+    if (!currentRoomRef.current) return;
+    socket.emit("typing", currentRoomRef.current);
   };
 
   const stopTyping = () => {
-    socket.emit("stop_typing", roomCode);
+    if (!currentRoomRef.current) return;
+    socket.emit("stop_typing", currentRoomRef.current);
   };
 
-  return { sendMessage, leaveRoom, sendTyping, stopTyping };
+  const markAsSeen = (messageIds) => {
+    if (!currentRoomRef.current || !Array.isArray(messageIds) || !messageIds.length) return;
+
+    socket.emit("mark_as_seen", {
+      roomCode: currentRoomRef.current,
+      messageIds,
+    });
+  };
+
+  return { sendMessage, leaveRoom, sendTyping, stopTyping, markAsSeen };
 };

@@ -80,6 +80,30 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
+  updateSeenMessages: ({ messageIds, fullySeenMessageIds, userId }) =>
+    set((state) => ({
+      messages: state.messages.map((msg) => {
+        if (messageIds.includes(msg._id)) {
+          return {
+            ...msg,
+            seenBy: [
+              ...(msg.seenBy || []),
+              { userId, seenAt: new Date().toISOString() }
+            ],
+          };
+        }
+
+        if (fullySeenMessageIds.includes(msg._id)) {
+          return {
+            ...msg,
+            isSeen: true,
+          };
+        }
+
+        return msg;
+      }),
+    })),
+
 
   // local state updates
   addMessage: (message) => set({ messages: [...get().messages, message] }),
