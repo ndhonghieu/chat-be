@@ -26,6 +26,7 @@ export const authenticate = (req, res, next) => {
       name: decoded.name,
       username: decoded.username,
       role: decoded.role || 'tenant', // ← THÊM: Default role
+      isGuest: decoded.isGuest,
     };
     if (req.user.role === 'staff') {
       req.user.workday = decoded.workday; // array Date[]

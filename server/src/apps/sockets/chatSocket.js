@@ -21,7 +21,7 @@ export const registerChatEvents = (io) => {
   io.on('connection', (socket) => {
     console.log(`✅ User connected: ${socket.user.username} (${socket.user.role}) - ${socket.id}`);
 
-    const userId = socket.user.userId;
+    const userId = socket.user.userId || socket.user._id;
 
     // ========================================
     // ✅ TRACK ONLINE USER - SUPPORT MULTIPLE TABS
@@ -162,7 +162,7 @@ export const registerChatEvents = (io) => {
           console.log(`👤 ${user.name} (${userRole}) joined room: ${roomCode}`);
         }
 
-        
+
       } catch (error) {
         console.error('❌ Error joining room:', error);
         socket.emit('error_message', {
@@ -189,6 +189,17 @@ export const registerChatEvents = (io) => {
             activeRooms.delete(socket.id);
           }
         }
+
+        await Room.updateOne(
+          {
+            roomCode: roomCode,
+            "participants.userId": userId
+          },
+          {
+            $set: { "participants.$.isLeave": true }
+          }
+        )
+
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
 
         // ✅ CLEAR TYPING TIMEOUT
@@ -198,13 +209,12 @@ export const registerChatEvents = (io) => {
           typingTimeouts.delete(typingKey);
         }
 
-        // BỎ QUA VIỆC XÓA NGƯỜI DÙNG KHỎI DB TẠI ĐÂY
-
         const user = socket.user;
         io.to(roomCode).emit('user_left', {
           userId: user.userId,
-          username: user.username,
+          name: user.name,
           role: user.role,
+          isGuest: user.isGuest,
           message: `${user.username} (${user.role}) left the room`,
           timestamp: new Date(),
         });
@@ -220,11 +230,12 @@ export const registerChatEvents = (io) => {
     // ========================================
     socket.on('send_message', async (data) => {
       try {
-         const { roomCode, content, type = 'text' } = data;
+        const { roomCode, content, type = 'text' } = data;
         const senderId = socket.user.userId;
+        const isGuest = socket.user.isGuest;
 
         if (!roomCode || !content) {
-           return socket.emit('error_message', {
+          return socket.emit('error_message', {
             event: 'send_message',
             message: 'roomCode and content are required',
           });
@@ -233,7 +244,7 @@ export const registerChatEvents = (io) => {
         // Xác thực quyền truy cập phòng
         const access = await checkRoomAccess(roomCode, socket.user);
         if (!access.allowed) {
-           return socket.emit('error_message', {
+          return socket.emit('error_message', {
             event: 'send_message',
             message: access.reason || 'Access denied',
           });
@@ -248,19 +259,30 @@ export const registerChatEvents = (io) => {
           isSeen: false,
         });
 
-        await message.populate('senderId', 'username email role');
+        let senderData;
+        if (isGuest) {
+          senderData = {
+            userId: senderId,
+            username: socket.user.username || 'Guest',
+            email: null,
+            role: 'guest',
+          };
+        } else {
+          const sender = await User.findById(senderId).select('username email role');
+          senderData = {
+            userId: sender._id.toString(),
+            username: sender.username,
+            email: sender.email,
+            role: sender.role,
+          };
+        }
 
         const messageData = {
           messageId: message._id.toString(),
           roomCode,
           senderId,
           content,
-          sender: {
-            userId: message.senderId._id.toString(),
-            username: message.senderId.username,
-            email: message.senderId.email,
-            role: message.senderId.role,
-          },
+          sender: senderData,
           timestamp: message.createdAt,
           isSeen: false,
         };
@@ -270,8 +292,8 @@ export const registerChatEvents = (io) => {
         // ========================================
         const room = await Room.findOne({ roomCode });
 
-         if (room) {
-          
+        if (room) {
+
           console.log('🚩 [socket] ENTER NOTIFY BLOCK for room', roomCode);
           console.log(
             '👥 [socket] Room participants:',
@@ -284,7 +306,7 @@ export const registerChatEvents = (io) => {
           for (const participant of room.participants) {
             const recipientId = participant.userId.toString();
 
-            
+
             // skip sender
             if (recipientId === senderId.toString()) {
               console.log('🧪 [socket notify] skip sender', recipientId);
@@ -293,7 +315,7 @@ export const registerChatEvents = (io) => {
 
             // ✅ Check user có online không (any tab)
             const recipientSockets = onlineUsers.get(recipientId);
-            
+
             const socketsCount = recipientSockets ? recipientSockets.size : 0;
 
             console.log(
@@ -339,7 +361,7 @@ export const registerChatEvents = (io) => {
             // ✅ Check user có đang xem chat trong BẤT KỲ tab nào không
             // CASE 2: ONLINE nhưng đang xem room → không notify
             let isViewingInAnyTab = false;
-           
+
             for (const sid of recipientSockets) {
               if (
                 activeRooms.has(sid) &&
@@ -356,7 +378,7 @@ export const registerChatEvents = (io) => {
             );
 
             if (isViewingInAnyTab) {
-              
+
               console.log(
                 `👁️ [socket] User ${recipientId} đang xem room ${roomCode} → không gửi notification`,
               );
@@ -379,10 +401,10 @@ export const registerChatEvents = (io) => {
             });
 
             console.log(
-              
+
               `🔔 [socket] In-app notification sent to user ${recipientId} (${socketsCount} tab(s))`,
             );
-          
+
           }
         }
 
@@ -398,11 +420,16 @@ export const registerChatEvents = (io) => {
       }
     });
 
-    // ========================================
-    // ✅ IMPROVED MARK AS SEEN EVENT
-    // ========================================
-    socket.on('mark_as_seen', async (data) => {
+    // read message event
+    socket.on('read_message', async (data) => {
       try {
+        const user = socket.user;
+        const userId = user?.userId;
+        if (!userId) {
+          console.error("❌ userId is missing in socket.user:", socket.user);
+          return socket.emit("error_message", { message: "Invalid user session" });
+        }
+        console.log(user)
         const { roomCode, messageIds } = data;
 
         if (!roomCode || !messageIds || !Array.isArray(messageIds)) {
@@ -443,6 +470,7 @@ export const registerChatEvents = (io) => {
             },
           },
         );
+        console.log('✅ Messages updated:', result.modifiedCount);
 
         // ✅ 3. CHECK XEM TẤT CẢ PARTICIPANTS ĐÃ SEEN CHƯA
         const updatedMessages = await Message.find({

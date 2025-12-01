@@ -44,7 +44,7 @@ export default function ChatWidget() {
                 onSelectRoom={handleSelectRoom}
               />
             ) : (
-              <ChatWindow />
+              <ChatWindow onLeaveRoom={() => setShowSidebar(true)} />
             )}
           </div>
         </div>

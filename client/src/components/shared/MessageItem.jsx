@@ -9,15 +9,23 @@ export default function MessageItem({ message }) {
 
   return (
     <div className={`flex ${isMine ? "justify-end" : "justify-start"}`}>
-      <div
-        className={`px-3 py-2 rounded-2xl max-w-xs ${isMine ? "bg-green-500 text-white" : "bg-gray-200 text-gray-900"
-          }`}
-      >
-        <div>{message.content}</div>
-        <div className="text-xs opacity-70 mt-1 text-right">
-          {formatTime(message.createdAt)}
+      <div className="flex flex-col">
+        {!isMine && (
+          <div className="text-xs font-semibold text-gray-500 mb-1">
+            {message.sender?.name || message.senderId?.name || "Unknown"}
+          </div>
+        )}
+        <div
+          className={`px-3 py-2 rounded-2xl max-w-xs ${isMine ? "bg-green-500 text-white" : "bg-gray-200 text-gray-900"
+            }`}
+        >
+          <div>{message.content}</div>
+          <div className="text-xs opacity-70 mt-1 text-right">
+            {formatTime(message.createdAt)}
+          </div>
         </div>
       </div>
+
     </div>
   );
 }

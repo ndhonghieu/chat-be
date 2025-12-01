@@ -21,6 +21,10 @@ const roomSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
       },
+      isLeave: {
+        type: Boolean,
+        default: false,
+      }
     },
   ],
   createdBy: {

@@ -6,18 +6,22 @@ const axiosClient = axios.create({
   withCredentials: true,
 });
 
+// attach access token
 axiosClient.interceptors.request.use((config) => {
   const token = Cookies.get("accessToken");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
+// handle response
 axiosClient.interceptors.response.use(
   (res) => res.data,
   (err) => {
     if (err.response?.status === 401) {
       console.warn("⚠️ Unauthorized — fallback to guest mode");
       Cookies.remove("accessToken");
+      Cookies.remove("user");
+      Cookies.remove("refreshToken");
     }
     return Promise.reject(err);
   }

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
-import { initGuest, refreshTokenAPI } from "../services/authService";
+import { initGuest } from "../services/authService";
 import Cookies from "js-cookie";
+import { jwtDecode } from "jwt-decode";
 
 export const useAuth = () => {
   const [user, setUser] = useState(() => {
@@ -14,6 +15,7 @@ export const useAuth = () => {
   });
 
   const [accessToken, setAccessToken] = useState(() => Cookies.get("accessToken") || null);
+  const [refreshToken, setRefreshToken] = useState(() => Cookies.get("refreshToken") || null);
 
   const initialized = useRef(false);
 
@@ -21,70 +23,45 @@ export const useAuth = () => {
   useEffect(() => {
     if (!accessToken && !user && !initialized.current) {
       initialized.current = true;
-      initGuest(setUser, setAccessToken);
+      initGuest(setUser, setAccessToken, setRefreshToken);
     }
   }, [user, accessToken]);
 
   // lưu cookies
-  useEffect(() => {
+  const setAuthCookies = (user, accessToken, refreshToken) => {
     try {
-      const data = JSON.stringify(user);
-      Cookies.set("user", data);
-      accessToken && Cookies.set("accessToken", accessToken);
-    } catch (e) {
-      console.error("⚠️ Failed to save user/token:", e);
-    }
-  }, [user, accessToken]);
+      const accessExp = accessToken ? jwtDecode(accessToken).exp : null;
+      const refreshExp = refreshToken ? jwtDecode(refreshToken).exp : null;
 
-  // refresh wrapper
-  const refresh = async () => {
-    try {
-      const result = await refreshTokenAPI();
-      setAccessToken(result.accessToken);
-      Cookies.set("accessToken", result.accessToken);
-      Cookies.set("refreshToken", result.refreshToken);
-      return result.accessToken;
+      Cookies.set("user", JSON.stringify(user), {
+        expires: refreshExp ? new Date(refreshExp * 1000) : 7,
+      });
+
+      accessToken &&
+        Cookies.set("accessToken", accessToken, {
+          expires: accessExp ? new Date(accessExp * 1000) : 0.25,
+        });
+
+      refreshToken &&
+        Cookies.set("refreshToken", refreshToken, {
+          expires: refreshExp ? new Date(refreshExp * 1000) : 7,
+        });
     } catch (err) {
-      logout();
-      return null;
+      console.error("Failed to set cookies:", err);
     }
   };
 
-  // API wrapper có auto-refresh
-  const authFetch = async (url, options = {}) => {
-    let token = accessToken;
-
-    if (isExpired(token)) {
-      token = await refresh();
-      if (!token) throw new Error("Unauthorized");
-    }
-
-    return fetch(url, {
-      ...options,
-      credentials: "include",
-      headers: {
-        ...(options.headers || {}),
-        Authorization: `Bearer ${token}`,
-      },
-    });
-  };
-
-  const isExpired = (token) => {
-    if (!token) return true;
-    try {
-      const payload = JSON.parse(atob(token.split(".")[1]));
-      return payload.exp * 1000 < Date.now();
-    } catch {
-      return true;
-    }
-  };
+  useEffect(() => {
+    setAuthCookies(user, accessToken, refreshToken);
+  }, [user, accessToken, refreshToken]);
 
   const logout = () => {
     setUser(null);
     setAccessToken(null);
     Cookies.remove("user");
     Cookies.remove("accessToken");
+    Cookies.remove("refreshToken");
   };
 
-  return { user, accessToken, authFetch, refresh, logout };
+  return { user, accessToken, refreshToken, logout };
 };

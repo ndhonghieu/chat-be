@@ -2,7 +2,7 @@
 //file này sẽ tạo ra 3 người dùng mẫu (Tenant, Staff, Host) và hash password trước khi lưu vào MongoDB.
 import 'dotenv/config'; // Đảm bảo tải biến môi trường
 
-import { User } from './src/apps/models/User.js'; 
+import { User } from './src/apps/models/User.js';
 import { connectDB } from './src/config/db.js'; // Hàm kết nối DB
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -12,7 +12,7 @@ const seedUsers = [
         username: 'tenant_user',
         email: 'tenant@example.com',
         // Mật khẩu chuỗi sẽ được hash thủ công trong hàm seedDB
-        password: 'password123', 
+        password: 'password123',
         name: 'Tenant User',
         role: 'tenant',
     },
@@ -31,12 +31,19 @@ const seedUsers = [
         name: 'Host User',
         role: 'host',
     },
+    {
+        _id: new mongoose.Types.ObjectId('000000000000000000000000'),
+        username: 'system',
+        password: 'password123',
+        name: 'Chat bot',
+        role: 'system',
+    },
 ];
 
 const seedDB = async () => {
     try {
         // 1. Kết nối đến Database
-        await connectDB(); 
+        await connectDB();
         console.log(' Connected to MongoDB for seeding.');
 
         // 2. Xóa dữ liệu cũ (Tùy chọn)
@@ -49,18 +56,18 @@ const seedDB = async () => {
                 // Tạo salt và hash mật khẩu
                 const salt = await bcrypt.genSalt(10);
                 const hashedPassword = await bcrypt.hash(user.password, salt);
-                
+
                 // Trả về đối tượng người dùng với mật khẩu đã hash
                 return {
                     ...user,
-                    password: hashedPassword, 
+                    password: hashedPassword,
                 };
             })
         );
-        
+
         // 4. Insert dữ liệu mẫu đã hash
         const createdUsers = await User.insertMany(usersWithHashedPasswords);
-        
+
         console.log(`\n Successfully seeded ${createdUsers.length} users!`);
         console.log('--- User Credentials ---');
         createdUsers.forEach(user => {

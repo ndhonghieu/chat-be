@@ -492,7 +492,7 @@ export const getUnreadCount = async (req, res) => {
   }
 };
 
-export const markAllMessagesAsSeen = async (req, res) => {
+export const markRead = async (req, res) => {
   try {
     const { roomId } = req.params;
     const user = req.user;

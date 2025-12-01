@@ -84,12 +84,15 @@ export const useChatStore = create((set, get) => ({
     set((state) => ({
       messages: state.messages.map((msg) => {
         if (messageIds.includes(msg._id)) {
+          const existed = msg.seenBy?.some(s => s.userId === userId);
           return {
             ...msg,
-            seenBy: [
-              ...(msg.seenBy || []),
-              { userId, seenAt: new Date().toISOString() }
-            ],
+            seenBy: existed
+              ? msg.seenBy
+              : [
+                ...(msg.seenBy || []),
+                { userId, seenAt: new Date().toISOString() }
+              ]
           };
         }
 
@@ -104,14 +107,51 @@ export const useChatStore = create((set, get) => ({
       }),
     })),
 
-
   // local state updates
   addMessage: (message) => set({ messages: [...get().messages, message] }),
 
+  moveRoomToTop: (roomCode) => set((state) => {
+    const rooms = [...state.rooms]
+    const idx = rooms.findIndex(r => r.roomCode === roomCode)
+    if (idx === -1) return {}
+
+    const room = rooms.splice(idx, 1)[0]
+    rooms.unshift(room)
+
+    return { rooms }
+  }),
+
   setTyping: (userId, isTyping) => {
-    const typingUsers = { ...get().typingUsers, [userId]: isTyping };
+    const typingUsers = { ...get().typingUsers };
+    if (isTyping) {
+      typingUsers[userId] = true;
+    } else {
+      delete typingUsers[userId];
+    }
     set({ typingUsers });
   },
 
+  addNotification: (noti) =>
+    set((state) => ({
+      notifications: [...state.notifications, { id: Date.now(), ...noti }],
+    })),
+
+  setRoomParticipants: (roomCode, fn) =>
+    set((state) => ({
+      participants: {
+        ...state.participants,
+        [roomCode]: fn(state.participants[roomCode] || []),
+      },
+    })),
+
+  removeRoomParticipant: (roomCode, userId) =>
+    set((state) => ({
+      participants: {
+        ...state.participants,
+        [roomCode]: (state.participants[roomCode] || []).filter(
+          (p) => p.userId !== userId
+        ),
+      },
+    })),
   resetMessages: () => set({ messages: [] }),
 }));
