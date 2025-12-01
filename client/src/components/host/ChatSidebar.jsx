@@ -11,16 +11,16 @@ export default function ChatSidebar() {
       {/* Join Room */}
       <div>
         <h3 className="font-semibold text-gray-800 text-sm mb-1">Join room</h3>
-        <div className="bg-gray-50 rounded-xl p-3 shadow-sm">
+        <div>
           <JoinRoomInput />
         </div>
       </div>
 
       {/* Room List */}
-      <div className="flex-1 flex flex-col mt-2">
+      <div className="flex-1 flex flex-col">
         <h3 className="font-semibold text-gray-800 text-sm mb-2">Recent rooms</h3>
         {rooms && rooms.length > 0 ? (
-          <div className="flex-1 bg-white rounded-xl shadow-sm border overflow-y-auto">
+          <div className="flex-1 bg-white p-2 rounded-xl shadow-sm border overflow-y-auto">
             <RoomList onSelect={(room) => fetchMessages(room.roomCode)} />
           </div>
         ) : (

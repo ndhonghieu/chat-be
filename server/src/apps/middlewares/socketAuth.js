@@ -35,9 +35,9 @@ export const socketAuthMiddleware = (socket, next) => {
     // Lưu thông tin user vào socket để sử dụng sau này
     socket.user = {
       userId: decoded.userId,
-      email: decoded.email,
-      username: decoded.username,
-      role: decoded.role || 'tenant', // ✅ THÊM: Role để phân biệt tenant/staff/host
+      name: decoded.name,
+      role: decoded.role || 'tenant',
+      isGuest: decoded.isGuest || 'false',
     };
 
     // Lưu token để có thể check sau
@@ -80,9 +80,9 @@ export const reAuthMiddleware = (socket, handler) => {
       // Cập nhật lại user info (nếu cần)
       socket.user = {
         userId: decoded.userId,
-        email: decoded.email,
-        username: decoded.username,
-        role: decoded.role || 'tenant', // ✅ THÊM: Role
+        name: decoded.name,
+        role: decoded.role || 'tenant',
+        isGuest: decoded.isGuest || 'false',
       };
 
       // Thực thi handler gốc

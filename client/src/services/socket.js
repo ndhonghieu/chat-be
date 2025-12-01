@@ -1,5 +1,6 @@
 import { io } from "socket.io-client";
 import Cookies from 'js-cookie';
+import { refreshTokenAPI } from "./authService";
 
 const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || "http://localhost:4000";
 
@@ -29,8 +30,14 @@ socket.on("disconnect", (reason) => {
   console.warn("Socket disconnected: ", reason);
 });
 
-socket.on("token_expired", () => {
-  console.warn("Token expired, please refresh");
+socket.on("token_expired", async () => {
+  try {
+    const { accessToken } = await refreshTokenAPI();
+    socket.auth = { token: accessToken };
+    socket.connect();
+  } catch (err) {
+    console.error("Socket token refresh failed:", err);
+  }
 });
 
 export default socket;

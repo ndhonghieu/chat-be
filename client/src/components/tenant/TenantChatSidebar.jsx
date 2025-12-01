@@ -27,7 +27,8 @@ export default function TenantChatSidebar({ onSelectRoom }) {
 
   useEffect(() => {
     fetchRooms(user.userId);
-  }, [fetchRooms, user])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.userId])
 
   return (
     <div className="flex flex-col h-full p-4 gap-4">

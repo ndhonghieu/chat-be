@@ -2,8 +2,8 @@
 import jwt from 'jsonwebtoken';
 
 const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET || 'a-string-secret-at-least-256-bits-long';
-const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || 'your-refresh-secret-key';
-const ACCESS_TOKEN_EXPIRE = process.env.ACCESS_TOKEN_EXPIRE || '15m';
+const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || 'a-refresh-string-secret-at-least-256-bits-long';
+const ACCESS_TOKEN_EXPIRE = process.env.ACCESS_TOKEN_EXPIRE || '1d';
 const REFRESH_TOKEN_EXPIRE = process.env.REFRESH_TOKEN_EXPIRE || '7d';
 
 export const generateAccessToken = (payload) => {
@@ -19,17 +19,26 @@ export const generateRefreshToken = (payload) => {
 };
 
 export const generateTokens = (user) => {
+  const rawId = user && (user._id ?? user.userId);
+  const userId = typeof rawId === 'string' ? rawId : rawId?.toString();
+
   const accessPayload = {
-    userId: user._id.toString(),
-    email: user.email,
-    name: user.name,
-    username: user.username,
-    role: user.role || 'tenant', // ← THÊM: Role vào token
+    userId,
+    email: user?.email,
+    name: user?.name,
+    username: user?.username,
+    role: user?.role || 'tenant',
+    isGuest: !!user?.isGuest,
   };
 
-  const refreshPayload = {
-    userId: user._id.toString(),
-  };
+  const refreshPayload = user?.isGuest
+    ? {
+      userId,
+      isGuest: true,
+    }
+    : {
+      userId,
+    };
 
   return {
     accessToken: generateAccessToken(accessPayload),

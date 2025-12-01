@@ -3,20 +3,34 @@ import ChatSidebar from "./ChatSidebar";
 import ChatWindow from "../shared/ChatWindow";
 import { useChatStore } from "../../store/chatStore";
 import { PlusCircle, Loader2 } from "lucide-react";
+import { useAuth } from "../../hooks/useAuth";
 
 export default function ChatPanel() {
   const { fetchRooms, createRoom, currentRoom, fetchMessages } = useChatStore();
   const [creating, setCreating] = useState(false);
+  const { user } = useAuth();
 
   // Lấy danh sách phòng khi component mount
   useEffect(() => {
-    fetchRooms();
-  }, [fetchRooms]);
+    fetchRooms(user.userId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  useEffect(() => {
+    if (currentRoom) {
+      fetchMessages(currentRoom);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentRoom]);
 
   const handleCreateRoom = async () => {
     try {
       setCreating(true);
-      await createRoom();
+      const res = await createRoom();
+      if (res.success) {
+        const room = res.data.room;
+        useChatStore.getState().setCurrentRoom(room?.roomCode);
+      }
     } catch (err) {
       console.error("❌ Create room error:", err.message);
     } finally {
@@ -37,7 +51,7 @@ export default function ChatPanel() {
             className="flex items-center gap-1 text-md text-green-600 hover:text-green-800 transition"
           >
             {creating ? <Loader2 size={16} className="animate-spin" /> : <PlusCircle size={16} />}
-            New
+            New chat
           </button>
         </div>
 

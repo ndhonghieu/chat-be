@@ -32,7 +32,7 @@ export default function RoomList({ onSelect }) {
             </div>
             <div className="flex justify-between items-center overflow-hidden">
               <span className="text-xs text-gray-500 truncate">
-                {room.lastMessage?.sender?.userId === user.userId ? "You" : room.lastMessage?.sender?.name}:
+                {room.lastMessage?.sender?.userId === user.userId ? "You: " : `${room.lastMessage?.sender?.name}: `}
                 {room.lastMessage?.content ?? "No messages"}
               </span>
               {room.unseenCount > 0 && (

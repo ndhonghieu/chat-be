@@ -105,6 +105,9 @@ export const refreshTokenController = async (req, res) => {
       });
     }
 
+    let tokens;
+    let responseUser;
+
     if (!decoded.isGuest) {
       const user = await User.findById(decoded.userId);
 
@@ -121,9 +124,25 @@ export const refreshTokenController = async (req, res) => {
           message: "Account has been deactivated",
         });
       }
+
+      tokens = generateTokens(user);
+      responseUser = {
+        userId: user._id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        isGuest: user.isGuest
+      };
+    } else {
+      tokens = generateTokens(decoded);
+      responseUser = {
+        userId: decoded.userId,
+        username: decoded.username,
+        name: decoded.name,
+        role: decoded.role || 'tenant',
+        isGuest: true,
+      };
     }
-    // Generate new tokens
-    const tokens = generateTokens(decoded);
 
     // Set new refresh token in cookie
     res.cookie('refreshToken', tokens.refreshToken, {
@@ -139,13 +158,7 @@ export const refreshTokenController = async (req, res) => {
       data: {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
-        user: {
-          id: user._id,
-          username: user.username,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-        },
+        user: responseUser,
       },
     });
   } catch (error) {
@@ -187,13 +200,14 @@ export const createGuestToken = async (req, res) => {
     };
 
     // Tạo JWT cho guest
-    const { accessToken, guestUser } = generateGuestToken(payload);
+    const { accessToken, guestUser, refreshToken } = generateGuestToken(payload);
 
     return res.status(200).json({
       success: true,
       data: {
         guestUser,
         accessToken,
+        refreshToken
       },
     });
   } catch (err) {

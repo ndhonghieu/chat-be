@@ -4,107 +4,154 @@ import { useChatStore } from "../store/chatStore";
 import { useAuth } from "./useAuth";
 
 export const useChatSocket = (roomCode) => {
-  const { addMessage, setTyping, createMessage, updateSeenMessages } = useChatStore();
+  const {
+    addMessage,
+    setTyping,
+    updateSeenMessages,
+    addNotification,
+    setRoomParticipants,
+    removeRoomParticipant,
+    moveRoomToTop,
+  } = useChatStore();
   const currentRoomRef = useRef(null);
   const { user } = useAuth();
 
-  // Connect socket nếu chưa connect
+  // Connect socket
   useEffect(() => {
     if (!socket.connected) {
       socket.connect();
     }
   }, []);
 
-  const handleNewMessage = useCallback((msg) => {
-    const currentUserId = user.userId || user._id;
-    if (msg.sender?.userId === currentUserId) return;
-    addMessage(msg);
-  }, [addMessage, user.userId, user._id]);
+  // global listeners
+  useEffect(() => {
+    const handleNewMessage = (msg) => {
+      const currentUserId = user.userId;
+      // cập nhật room lên đầu danh sách
+      moveRoomToTop(msg.roomCode);
+      if (msg.senderId === currentUserId) return;
+      addMessage(msg);
+    };
 
-  const handleTyping = useCallback(({ userId }) => setTyping(userId, true), [setTyping]);
+    const handleNewMessageNotification = (payload) => {
+      addNotification(payload);
+    };
 
-  const handleStopTyping = useCallback(({ userId }) => setTyping(userId, false), [setTyping]);
+    const handleTyping = ({ userId }) => setTyping(userId, true);
+    const handleStopTyping = ({ userId }) => setTyping(userId, false);
 
-  const handleSeenMessages = useCallback(({
-    messageIds,
-    fullySeenMessageIds,
-    seenBy
-  }) => {
-    updateSeenMessages({
-      messageIds,
-      fullySeenMessageIds: fullySeenMessageIds || [],
-      userId: seenBy?.userId,
-    });
-  }, [updateSeenMessages]);
+    const handleSeenMessages = ({ messageIds, fullySeenMessageIds, seenBy }) => {
+      updateSeenMessages({
+        messageIds,
+        fullySeenMessageIds: fullySeenMessageIds || [],
+        userId: seenBy?.userId,
+      });
+    };
+
+    // room event
+    const handleHostJoined = (data) => {
+      addNotification({
+        type: "info",
+        message: `${data.name} (Host) đã tham gia`,
+      });
+      setRoomParticipants(data.roomCode, (prev) => [...prev, data]);
+    };
+
+    const handleStaffJoined = (data) => {
+      addNotification({
+        type: "info",
+        message: `${data.name} (Staff) đã vào hỗ trợ`,
+      });
+      setRoomParticipants(data.roomCode, (prev) => [...prev, data]);
+    };
+
+    const handleUserJoined = (data) => {
+      setRoomParticipants(data.roomCode, (prev) => [...prev, data]);
+    };
+
+    const handleUserLeft = (data) => {
+      removeRoomParticipant(data.roomCode, data.userId);
+    };
+
+    // user status online/offline
+    const handleUserOnline = (u) => {
+      addNotification({
+        type: "success",
+        message: `${u.name} đã online`,
+      });
+    };
+
+    const handleUserOffline = (u) => {
+      addNotification({
+        type: "warning",
+        message: `${u.name} đã offline`,
+      });
+    };
+
+    // Set up listeners
+    socket.on("new_message", handleNewMessage);
+    socket.on("new_message_notification", handleNewMessageNotification);
+
+    socket.on("user_typing", handleTyping);
+    socket.on("user_stop_typing", handleStopTyping);
+
+    socket.on("messages_seen", handleSeenMessages);
+
+    socket.on("host_joined", handleHostJoined);
+    socket.on("staff_joined", handleStaffJoined);
+    socket.on("user_joined", handleUserJoined);
+    socket.on("user_left", handleUserLeft);
+
+    socket.on("user_online", handleUserOnline);
+    socket.on("user_offline", handleUserOffline);
+
+    return () => {
+      socket.off("new_message", handleNewMessage);
+      socket.off("new_message_notification", handleNewMessageNotification);
+
+      socket.off("user_typing", handleTyping);
+      socket.off("user_stop_typing", handleStopTyping);
+
+      socket.off("messages_seen", handleSeenMessages);
+
+      socket.off("host_joined", handleHostJoined);
+      socket.off("staff_joined", handleStaffJoined);
+      socket.off("user_joined", handleUserJoined);
+      socket.off("user_left", handleUserLeft);
+
+      socket.off("user_online", handleUserOnline);
+      socket.off("user_offline", handleUserOffline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addMessage, setTyping, updateSeenMessages, addNotification, user]);
 
   useEffect(() => {
     if (!roomCode) return;
 
-    // có room cũ -> leave 
     if (currentRoomRef.current && currentRoomRef.current !== roomCode) {
       socket.emit("leave_room", currentRoomRef.current);
     }
 
-    // Join room mới
     socket.emit("join_room", roomCode);
     currentRoomRef.current = roomCode;
-
-    // Set up listeners
-    socket.on("new_message", handleNewMessage);
-    socket.on("user_typing", handleTyping);
-    socket.on("user_stop_typing", handleStopTyping);
-    socket.on("messages_seen", handleSeenMessages);
-
-    return () => {
-      socket.off("new_message", handleNewMessage);
-      socket.off("user_typing", handleTyping);
-      socket.off("user_stop_typing", handleStopTyping);
-      socket.off("messages_seen", handleSeenMessages);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode]);
 
-  const leaveRoom = useCallback(() => {
-    if (!currentRoomRef.current) return;
+  // send message
+  const sendMessage = useCallback(async (msg) => {
+    if (!msg.roomCode || !msg.content?.trim()) return;
+    // Gửi lên server
+    socket.emit("send_message", {
+      roomCode: msg.roomCode,
+      content: msg.content,
+      type: msg.type || "text",
+    });
 
-    socket.emit("leave_room", currentRoomRef.current);
-
-    socket.off("new_message", handleNewMessage);
-    socket.off("user_typing", handleTyping);
-    socket.off("user_stop_typing", handleStopTyping);
-
-    currentRoomRef.current = null;
+    // reorder room khi user gửi tin
+    moveRoomToTop(msg.roomCode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const sendMessage = useCallback(async (msg) => {
-    if (!msg.roomCode || !msg.content?.trim()) return;
-    const tempMessage = {
-      ...msg,
-      _id: Math.random().toString(),
-      sender: {
-        userId: user.userId,
-        username: user.username,
-        name: user.name,
-        role: user.role,
-      },
-      createdAt: new Date().toISOString(),
-      isSeen: false,
-    };
-    addMessage(tempMessage);
-    try {
-      const { message } = await createMessage(msg.roomCode, msg);
-      if (message) {
-        addMessage(message);
-      }
-      // Gửi lên server
-      socket.emit("send_message", message);
-    } catch (error) {
-      console.log("Error sending message: ", error);
-
-    }
-  }, [addMessage, createMessage, user]);
-
+  // typing
   const sendTyping = () => {
     if (!currentRoomRef.current) return;
     socket.emit("typing", currentRoomRef.current);
@@ -115,14 +162,26 @@ export const useChatSocket = (roomCode) => {
     socket.emit("stop_typing", currentRoomRef.current);
   };
 
-  const markAsSeen = (messageIds) => {
-    if (!currentRoomRef.current || !Array.isArray(messageIds) || !messageIds.length) return;
-
-    socket.emit("mark_as_seen", {
+  // seen message
+  const markMessagesAsSeen = useCallback((messageIds) => {
+    if (!currentRoomRef.current || !messageIds?.length) return;
+    console.log("Emitting read_message", {
       roomCode: currentRoomRef.current,
       messageIds,
     });
+    socket.emit("read_message", {
+      roomCode: currentRoomRef.current,
+      messageIds,
+    });
+  }, []);
+
+  // leave room
+  const leaveRoom = () => {
+    if (currentRoomRef.current) {
+      socket.emit("leave_room", currentRoomRef.current);
+      currentRoomRef.current = null;
+    }
   };
 
-  return { sendMessage, leaveRoom, sendTyping, stopTyping, markAsSeen };
+  return { sendMessage, leaveRoom, sendTyping, stopTyping, markMessagesAsSeen };
 };

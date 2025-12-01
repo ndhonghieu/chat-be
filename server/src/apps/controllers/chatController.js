@@ -65,16 +65,21 @@ export const createRoom = async (req, res) => {
       '👔 assignedStaff =',
       assignedStaff
         ? {
-            id: assignedStaff._id.toString(),
-            username: assignedStaff.username,
-            status: assignedStaff.status,
-          }
+          id: assignedStaff._id.toString(),
+          username: assignedStaff.username,
+          status: assignedStaff.status,
+        }
         : null,
     );
 
     switch (role) {
       case 'tenant':
-        newParticipants.push(user);
+        newParticipants.push({
+          userId: user.userId,
+          name: user.name,
+          role: user.role,
+          isGuest: user.isGuest
+        });
         if (assignedStaff) {
           newParticipants.push({
             userId: assignedStaff._id,
@@ -264,12 +269,12 @@ export const getRoomInfo = async (req, res) => {
     // ✅ Xử lý createdBy null
     const createdByData = room.createdBy
       ? {
-          userId: room.createdBy._id,
-          username: room.createdBy.username,
-          name: room.createdBy.name,
-          email: room.createdBy.email,
-          role: room.createdBy.role,
-        }
+        userId: room.createdBy._id,
+        username: room.createdBy.username,
+        name: room.createdBy.name,
+        email: room.createdBy.email,
+        role: room.createdBy.role,
+      }
       : null;
 
     // ✅ Xử lý participants với null check
@@ -383,8 +388,6 @@ export const getUserConversations = async (req, res) => {
     }
 
     const rooms = await Room.find(query)
-      .populate('participants.userId', 'username name email role avatar')
-      .populate('createdBy', 'username name email role')
       .sort({ updatedAt: -1 });
 
     const conversations = await Promise.all(
@@ -404,40 +407,51 @@ export const getUserConversations = async (req, res) => {
           'seenBy.userId': { $ne: userObjectId },
         });
 
+        // Tìm guest participant trong room
+        const guestParticipant = room.participants.find(
+          (p) => p.isGuest === true
+        );
+
         // ✅ lastMessage: Lấy tin nhắn cuối cùng với đầy đủ thông tin
         const lastMessage = await Message.findOne({
           roomCode: room.roomCode,
         })
           .sort({ createdAt: -1 })
-          .populate('senderId', 'username name role avatar')
+          .populate('senderId', 'name role avatar')
           .lean();
 
         // Format lastMessage response
         const lastMessageData = lastMessage
           ? {
-              messageId: lastMessage._id,
-              content: lastMessage.content,
-              contentPreview:
-                lastMessage.content.length > 100
-                  ? lastMessage.content.substring(0, 97) + '...'
-                  : lastMessage.content,
-              type: lastMessage.type || 'text',
-              sender: lastMessage.senderId
+            messageId: lastMessage._id,
+            content: lastMessage.content,
+            contentPreview:
+              lastMessage.content.length > 100
+                ? lastMessage.content.substring(0, 97) + '...'
+                : lastMessage.content,
+            type: lastMessage.type || 'text',
+            sender: lastMessage.senderId
+              ? {
+                userId: lastMessage.senderId._id,
+                name: lastMessage.senderId.name,
+                role: lastMessage.senderId.role,
+                avatar: lastMessage.senderId.avatar || null,
+              }
+              : guestParticipant
                 ? {
-                    userId: lastMessage.senderId._id,
-                    username: lastMessage.senderId.username,
-                    name: lastMessage.senderId.name,
-                    role: lastMessage.senderId.role,
-                    avatar: lastMessage.senderId.avatar || null,
-                  }
+                  userId: guestParticipant.userId,
+                  name: guestParticipant.name,
+                  role: guestParticipant.role || 'tenant',
+                  avatar: guestParticipant.avatar || null,
+                }
                 : {
-                    username: 'System',
-                    name: 'System',
-                    role: 'system',
-                  },
-              timestamp: lastMessage.createdAt,
-              isSeen: lastMessage.isSeen || false,
-            }
+                  username: 'System',
+                  name: 'System',
+                  role: 'system',
+                },
+            timestamp: lastMessage.createdAt,
+            isSeen: lastMessage.isSeen || false,
+          }
           : null;
 
         // Format participants (fix typo "nsme" -> "name")
@@ -456,29 +470,20 @@ export const getUserConversations = async (req, res) => {
           chatType,
           status: room.status || 'active',
           participantCount,
-          participants,
+          participants: room.participants,
           lastMessage: lastMessageData, // ✅ Improved format
           unseenCount, // ✅ Renamed from unreadCount
-          createdBy: room.createdBy
-            ? {
-                userId: room.createdBy._id,
-                username: room.createdBy.username,
-                name: room.createdBy.name,
-                role: room.createdBy.role,
-              }
-            : null,
+          createdBy: room.createdBy,
           createdAt: room.createdAt,
           updatedAt: room.updatedAt,
         };
       }),
     );
 
-    // ✅ Sort: Ưu tiên rooms có tin chưa đọc, sau đó theo updatedAt
-    conversations.sort((a, b) => {
-      if (a.unseenCount > 0 && b.unseenCount === 0) return -1;
-      if (a.unseenCount === 0 && b.unseenCount > 0) return 1;
-      return new Date(b.updatedAt) - new Date(a.updatedAt);
-    });
+    // sor theo lastMessage.createAt
+    conversations.sort((a, b) =>
+      new Date(b.lastMessage.timestamp) - new Date(a.lastMessage.timestamp)
+    );
 
     return res.status(200).json({
       success: true,
