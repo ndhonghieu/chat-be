@@ -1,15 +1,17 @@
 import React, { useState } from "react";
 import { chatApi } from "../../services/api";
 import { useChatStore } from "../../store/chatStore";
+import { useAuth } from "../../hooks/useAuth";
 
 export default function JoinRoomInput() {
   const [code, setCode] = useState("");
   const { fetchRooms } = useChatStore();
+  const { user } = useAuth();
 
   const handleJoin = async () => {
     try {
       await chatApi.getRoomInfo(code.trim());
-      fetchRooms();
+      fetchRooms(user.userId);
     } catch {
       alert("❌ Không tìm thấy room này");
     }

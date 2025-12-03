@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useChatStore } from "../../store/chatStore.js";
 import { useChatSocket } from "../../hooks/useChatSocket.js";
 import MessageItem from "./MessageItem";
@@ -8,24 +8,43 @@ import ChatHeader from "./ChatHeader.jsx";
 import TypingIndicator from "../TypingIndicator.jsx";
 
 export default function ChatWindow({ onLeaveRoom }) {
-  const { currentRoom, messages, typingUsers } = useChatStore();
+  const { currentRoom, messages, typingUsers, fetchRooms } = useChatStore();
   const [text, setText] = useState("");
   const { user } = useAuth();
   const { sendMessage, sendTyping, stopTyping, leaveRoom, markMessagesAsSeen } = useChatSocket(currentRoom);
   const [isTyping, setIsTyping] = useState(false);
+  const bottomRef = useRef(null);
 
-  const handleSend = () => {
+  const scrollToBottom = () => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(scrollToBottom, [messages]);
+
+  const handleSend = (imageMessage) => {
+    if (imageMessage) {
+      sendMessage({
+        roomCode: currentRoom,
+        type: "image",
+        url: imageMessage.url,
+        senderId: user.userId,
+        createdAt: new Date().toISOString(),
+      });
+      return;
+    }
+
     if (!text.trim()) return;
-    const message = {
+    sendMessage({
       roomCode: currentRoom,
       content: text,
       type: "text",
       senderId: user.userId,
       createdAt: new Date().toISOString(),
-    };
-    sendMessage(message);
+    });
+
     setText("");
     stopTyping();
+    fetchRooms(user.userId);
   };
 
   const handleChange = (e) => {
@@ -46,9 +65,7 @@ export default function ChatWindow({ onLeaveRoom }) {
 
   const handleLeaveRoom = () => {
     leaveRoom();
-    if (onLeaveRoom) {
-      onLeaveRoom();
-    }
+    onLeaveRoom?.();
   }
 
   useEffect(() => {
@@ -59,6 +76,7 @@ export default function ChatWindow({ onLeaveRoom }) {
     if (messageIds.length > 0) {
       console.log("Marking messages as seen:", messageIds);
       markMessagesAsSeen(messageIds);
+      // fetchRooms(user.userId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, currentRoom]);
@@ -80,7 +98,7 @@ export default function ChatWindow({ onLeaveRoom }) {
             <TypingIndicator />
           </div>
         )}
-
+        <div ref={bottomRef} />
       </div>
       <div className="border-t p-3">
         <MessageInput

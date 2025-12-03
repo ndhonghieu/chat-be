@@ -481,9 +481,11 @@ export const getUserConversations = async (req, res) => {
     );
 
     // sor theo lastMessage.createAt
-    conversations.sort((a, b) =>
-      new Date(b.lastMessage.timestamp) - new Date(a.lastMessage.timestamp)
-    );
+    conversations.sort((a, b) => {
+      const timeA = a.lastMessage?.timestamp?.getTime() || 0;
+      const timeB = b.lastMessage?.timestamp?.getTime() || 0;
+      return timeB - timeA;
+    });
 
     return res.status(200).json({
       success: true,

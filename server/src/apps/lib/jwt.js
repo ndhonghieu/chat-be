@@ -24,9 +24,7 @@ export const generateTokens = (user) => {
 
   const accessPayload = {
     userId,
-    email: user?.email,
     name: user?.name,
-    username: user?.username,
     role: user?.role || 'tenant',
     isGuest: !!user?.isGuest,
   };

@@ -12,6 +12,7 @@ export const useChatSocket = (roomCode) => {
     setRoomParticipants,
     removeRoomParticipant,
     moveRoomToTop,
+    resetMessages
   } = useChatStore();
   const currentRoomRef = useRef(null);
   const { user } = useAuth();
@@ -26,11 +27,10 @@ export const useChatSocket = (roomCode) => {
   // global listeners
   useEffect(() => {
     const handleNewMessage = (msg) => {
-      const currentUserId = user.userId;
+      addMessage(msg.roomCode, msg);
       // cập nhật room lên đầu danh sách
       moveRoomToTop(msg.roomCode);
-      if (msg.senderId === currentUserId) return;
-      addMessage(msg);
+      if (msg.senderId !== user.userId) addMessage(msg);
     };
 
     const handleNewMessageNotification = (payload) => {
@@ -73,6 +73,13 @@ export const useChatSocket = (roomCode) => {
       removeRoomParticipant(data.roomCode, data.userId);
     };
 
+    const handleRoomClosed = (data) => {
+      addNotification({
+        type: "info",
+        message: data.message,
+      });
+    }
+
     // user status online/offline
     const handleUserOnline = (u) => {
       addNotification({
@@ -102,6 +109,8 @@ export const useChatSocket = (roomCode) => {
     socket.on("user_joined", handleUserJoined);
     socket.on("user_left", handleUserLeft);
 
+    socket.on("room_closed", handleRoomClosed);
+
     socket.on("user_online", handleUserOnline);
     socket.on("user_offline", handleUserOffline);
 
@@ -119,22 +128,13 @@ export const useChatSocket = (roomCode) => {
       socket.off("user_joined", handleUserJoined);
       socket.off("user_left", handleUserLeft);
 
+      socket.off("room_closed", handleRoomClosed);
+
       socket.off("user_online", handleUserOnline);
       socket.off("user_offline", handleUserOffline);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addMessage, setTyping, updateSeenMessages, addNotification, user]);
-
-  useEffect(() => {
-    if (!roomCode) return;
-
-    if (currentRoomRef.current && currentRoomRef.current !== roomCode) {
-      socket.emit("leave_room", currentRoomRef.current);
-    }
-
-    socket.emit("join_room", roomCode);
-    currentRoomRef.current = roomCode;
-  }, [roomCode]);
+  }, []);
 
   // send message
   const sendMessage = useCallback(async (msg) => {
@@ -148,8 +148,7 @@ export const useChatSocket = (roomCode) => {
 
     // reorder room khi user gửi tin
     moveRoomToTop(msg.roomCode);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [moveRoomToTop]);
 
   // typing
   const sendTyping = () => {
@@ -165,10 +164,7 @@ export const useChatSocket = (roomCode) => {
   // seen message
   const markMessagesAsSeen = useCallback((messageIds) => {
     if (!currentRoomRef.current || !messageIds?.length) return;
-    console.log("Emitting read_message", {
-      roomCode: currentRoomRef.current,
-      messageIds,
-    });
+
     socket.emit("read_message", {
       roomCode: currentRoomRef.current,
       messageIds,
@@ -183,5 +179,42 @@ export const useChatSocket = (roomCode) => {
     }
   };
 
-  return { sendMessage, leaveRoom, sendTyping, stopTyping, markMessagesAsSeen };
+  // join room
+  const joinRoom = useCallback(
+    (roomCode) => {
+      if (!roomCode) return;
+
+      // Leave room cũ nếu khác room mới
+      if (currentRoomRef.current && currentRoomRef.current !== roomCode) {
+        socket.emit("leave_room", currentRoomRef.current);
+      }
+
+      resetMessages();
+
+      socket.emit("join_room", roomCode);
+
+      currentRoomRef.current = roomCode;
+
+      // Lắng nghe phản hồi join room
+      const handleRoomJoined = (data) => {
+        setRoomParticipants(roomCode, () => data.participants || []);
+        addNotification({
+          type: "success",
+          message: data.message ?? "Đã vào phòng",
+        });
+      };
+
+      socket.on("room_joined", handleRoomJoined);
+
+      currentRoomRef.current = roomCode;
+
+      // Cleanup listener khi leave hoặc join room khác
+      return () => {
+        socket.off("room_joined", handleRoomJoined);
+      };
+    },
+    [addNotification, setRoomParticipants, resetMessages]
+  );
+
+  return { sendMessage, joinRoom, leaveRoom, sendTyping, stopTyping, markMessagesAsSeen };
 };

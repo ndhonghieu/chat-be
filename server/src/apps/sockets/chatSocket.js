@@ -114,6 +114,15 @@ export const registerChatEvents = (io) => {
 
         // Join room
         socket.join(roomCode);
+        await Room.updateOne(
+          {
+            roomCode,
+            "participants.userId": user.userId
+          },
+          {
+            $set: { "participants.$.isLeave": false }
+          }
+        )
 
         // ✅ TRACK ACTIVE ROOM PER SOCKET (not per user)
         if (!activeRooms.has(socket.id)) {
@@ -225,12 +234,47 @@ export const registerChatEvents = (io) => {
       }
     });
 
+    socket.on('close_room', async (roomCode) => {
+      try {
+        if (!roomCode) return;
+
+        socket.leave(roomCode);
+
+        if (activeRooms.has(socket.id)) {
+          activeRooms.get(socket.id).delete(roomCode);
+          if (activeRooms.get(socket.id).size === 0) {
+            activeRooms.delete(socket.id);
+          }
+        }
+
+        await Room.updateOne(
+          { roomCode },
+          {
+            $set: {
+              status: 'closed',
+              "participants.$[].isLeave": true,
+            }
+          }
+        )
+
+        const user = socket.user;
+        io.to(roomCode).emit('room_closed', {
+          message: `${user.name} (${user.role}) has closed the room`,
+          timestamp: new Date(),
+        });
+
+        console.log(`👋 ${user.name} (${user.role}) closed room: ${roomCode}`);
+      } catch (err) {
+        console.error('❌ Error deleting room:', err);
+      }
+    });
+
     // ========================================
     // SEND MESSAGE EVENT - WITH NOTIFICATION LOGIC
     // ========================================
     socket.on('send_message', async (data) => {
       try {
-        const { roomCode, content, type = 'text' } = data;
+        const { roomCode, content, type } = data;
         const senderId = socket.user.userId;
         const isGuest = socket.user.isGuest;
 
@@ -263,8 +307,7 @@ export const registerChatEvents = (io) => {
         if (isGuest) {
           senderData = {
             userId: senderId,
-            username: socket.user.username || 'Guest',
-            email: null,
+            name: socket.user.username || 'Guest',
             role: 'guest',
           };
         } else {

@@ -22,9 +22,7 @@ export const authenticate = (req, res, next) => {
     req.user = {
       userId: decoded.userId,
       _id: decoded.userId, // ← THÊM: Alias cho _id
-      email: decoded.email,
       name: decoded.name,
-      username: decoded.username,
       role: decoded.role || 'tenant', // ← THÊM: Default role
       isGuest: decoded.isGuest,
     };

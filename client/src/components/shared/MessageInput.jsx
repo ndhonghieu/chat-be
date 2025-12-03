@@ -132,7 +132,7 @@ export default function MessageInput({ value, onChange, onSend }) {
             }}
             className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-1 hover:bg-black/70 transition"
           >
-            <X size={16} />
+            <X size={12} />
           </button>
         </div>
       )}
