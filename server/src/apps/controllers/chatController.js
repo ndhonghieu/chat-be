@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Room } from '../models/Room.js';
 import { User } from '../models/User.js';
 import { Message } from '../models/Message.js';
+import { checkRoomAccess } from '../lib/roomAccess.js';
 
 /**
  * POST /api/chat/room
@@ -196,7 +197,6 @@ export const getRoomInfo = async (req, res) => {
   try {
     const { roomId } = req.params;
     const user = req.user;
-    const userId = user.userId || user._id;
 
     // Validate roomId
     if (!roomId) {
@@ -208,8 +208,6 @@ export const getRoomInfo = async (req, res) => {
 
     // Tìm room
     const room = await Room.findOne({ roomCode: roomId })
-      .populate('participants.userId', 'username name email role avatar')
-      .populate('createdBy', 'username name email role');
 
     if (!room) {
       return res.status(404).json({
@@ -218,16 +216,8 @@ export const getRoomInfo = async (req, res) => {
       });
     }
 
-    // ✅ Kiểm tra quyền truy cập theo role
-    const isParticipant = room.participants.some(
-      (p) => p.userId && p.userId._id && p.userId._id.toString() === userId.toString(),
-    );
-
-    // Logic phân quyền:
-    // - Host: Có quyền xem mọi room
-    // - Staff: Có quyền xem mọi room (để có thể join hỗ trợ)
-    // - Tenant: Chỉ được xem room mình tham gia
-    const hasAccess = user.role === 'host' || user.role === 'staff' || isParticipant;
+    // Kiểm tra quyền truy cập
+    const hasAccess = checkRoomAccess(roomId, user)
 
     if (!hasAccess) {
       return res.status(403).json({
@@ -270,9 +260,7 @@ export const getRoomInfo = async (req, res) => {
     const createdByData = room.createdBy
       ? {
         userId: room.createdBy._id,
-        username: room.createdBy.username,
         name: room.createdBy.name,
-        email: room.createdBy.email,
         role: room.createdBy.role,
       }
       : null;
@@ -282,9 +270,7 @@ export const getRoomInfo = async (req, res) => {
       .filter((p) => p.userId && p.userId._id) // Lọc bỏ participant không hợp lệ
       .map((p) => ({
         userId: p.userId._id,
-        username: p.userId.username,
         name: p.userId.name,
-        email: p.userId.email,
         role: p.role,
         avatar: p.userId.avatar || null,
       }));
@@ -481,9 +467,11 @@ export const getUserConversations = async (req, res) => {
     );
 
     // sor theo lastMessage.createAt
-    conversations.sort((a, b) =>
-      new Date(b.lastMessage.timestamp) - new Date(a.lastMessage.timestamp)
-    );
+    conversations.sort((a, b) => {
+      const timeA = a.lastMessage?.timestamp?.getTime() || 0;
+      const timeB = b.lastMessage?.timestamp?.getTime() || 0;
+      return timeB - timeA;
+    });
 
     return res.status(200).json({
       success: true,

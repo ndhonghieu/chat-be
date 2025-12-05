@@ -108,7 +108,11 @@ export const useChatStore = create((set, get) => ({
     })),
 
   // local state updates
-  addMessage: (message) => set({ messages: [...get().messages, message] }),
+  addMessage: (roomCode, msg) => set((state) => ({
+    messages: roomCode === state.currentRoom
+      ? [...state.messages, msg]
+      : state.messages
+  })),
 
   moveRoomToTop: (roomCode) => set((state) => {
     const rooms = [...state.rooms]
@@ -136,22 +140,4 @@ export const useChatStore = create((set, get) => ({
       notifications: [...state.notifications, { id: Date.now(), ...noti }],
     })),
 
-  setRoomParticipants: (roomCode, fn) =>
-    set((state) => ({
-      participants: {
-        ...state.participants,
-        [roomCode]: fn(state.participants[roomCode] || []),
-      },
-    })),
-
-  removeRoomParticipant: (roomCode, userId) =>
-    set((state) => ({
-      participants: {
-        ...state.participants,
-        [roomCode]: (state.participants[roomCode] || []).filter(
-          (p) => p.userId !== userId
-        ),
-      },
-    })),
-  resetMessages: () => set({ messages: [] }),
 }));

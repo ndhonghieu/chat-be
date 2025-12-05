@@ -13,7 +13,7 @@ export default function RoomList({ onSelect }) {
     }
   }, [user, fetchRooms]);
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 px-1">
       {rooms.map((room) => (
         <div
           key={room.roomCode}

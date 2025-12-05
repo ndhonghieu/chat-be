@@ -1,6 +1,6 @@
 import { Room } from "../models/Room.js";
 
-export const checkRoomAccess = async (roomCode, user, senderId) => {
+export const checkRoomAccess = async (roomCode, user) => {
   try {
     // Tìm room trong DB
     const room = await Room.findOne({ roomCode });
@@ -16,10 +16,6 @@ export const checkRoomAccess = async (roomCode, user, senderId) => {
 
     if (room.participants.length >= 3 && !participant) {
       return { allowed: false, reason: "Room is full (max 3 participants)" };
-    }
-
-    if (senderId && senderId.toString() !== userId.toString()) {
-      return { allowed: false, reason: "Sender ID mismatch" };
     }
 
     if (!role || !userId) {

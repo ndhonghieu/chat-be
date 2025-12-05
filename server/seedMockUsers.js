@@ -9,32 +9,44 @@ import bcrypt from 'bcryptjs';
 
 const seedUsers = [
     {
-        username: 'tenant_user',
-        email: 'tenant@example.com',
-        // Mật khẩu chuỗi sẽ được hash thủ công trong hàm seedDB
-        password: 'password123',
         name: 'Tenant User',
         role: 'tenant',
     },
     {
-        username: 'staff_user',
-        email: 'staff@example.com',
-        password: 'password123',
-        name: 'Staff User',
+        name: 'Staff A',
         role: 'staff',
-        status: 'available'
+        status: 'available',
+        workday: [
+            new Date('2025-12-01'),
+            new Date('2025-12-02'),
+            new Date('2025-12-04')
+        ]
     },
     {
-        username: 'host_user',
-        email: 'host@example.com',
-        password: 'password123',
+        name: 'Staff B',
+        role: 'staff',
+        status: 'busy',
+        workday: [
+            new Date('2025-12-02'),
+            new Date('2025-12-05')
+        ]
+    },
+    {
+        name: 'Staff C',
+        role: 'staff',
+        status: 'available',
+        workday: [
+            new Date('2025-12-03'),
+            new Date('2025-12-04')
+        ]
+    },
+    {
         name: 'Host User',
         role: 'host',
     },
     {
         _id: new mongoose.Types.ObjectId('000000000000000000000000'),
         username: 'system',
-        password: 'password123',
         name: 'Chat bot',
         role: 'system',
     },
@@ -50,28 +62,28 @@ const seedDB = async () => {
         await User.deleteMany({});
         console.log(' Deleted existing users.');
 
-        // 🔑 3. Hash mật khẩu cho tất cả người dùng trước khi Insert
-        const usersWithHashedPasswords = await Promise.all(
-            seedUsers.map(async (user) => {
-                // Tạo salt và hash mật khẩu
-                const salt = await bcrypt.genSalt(10);
-                const hashedPassword = await bcrypt.hash(user.password, salt);
+        // // 🔑 3. Hash mật khẩu cho tất cả người dùng trước khi Insert
+        // const usersWithHashedPasswords = await Promise.all(
+        //     seedUsers.map(async (user) => {
+        //         // Tạo salt và hash mật khẩu
+        //         const salt = await bcrypt.genSalt(10);
+        //         const hashedPassword = await bcrypt.hash(user.password, salt);
 
-                // Trả về đối tượng người dùng với mật khẩu đã hash
-                return {
-                    ...user,
-                    password: hashedPassword,
-                };
-            })
-        );
+        //         // Trả về đối tượng người dùng với mật khẩu đã hash
+        //         return {
+        //             ...user,
+        //             password: hashedPassword,
+        //         };
+        //     })
+        // );
 
         // 4. Insert dữ liệu mẫu đã hash
-        const createdUsers = await User.insertMany(usersWithHashedPasswords);
+        const createdUsers = await User.insertMany(seedUsers);
 
         console.log(`\n Successfully seeded ${createdUsers.length} users!`);
         console.log('--- User Credentials ---');
         createdUsers.forEach(user => {
-            console.log(`- ${user.role}: ${user.email} / password123`);
+            console.log(`- ${user.role}: ${user.name} / password123`);
         });
 
     } catch (error) {
