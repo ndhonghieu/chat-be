@@ -9,10 +9,10 @@ export const useChatSocket = (roomCode) => {
     setTyping,
     updateSeenMessages,
     addNotification,
-    setRoomParticipants,
-    removeRoomParticipant,
     moveRoomToTop,
-    resetMessages
+    setCurrentRoom,
+    fetchMessages,
+    fetchRooms,
   } = useChatStore();
   const currentRoomRef = useRef(null);
   const { user } = useAuth();
@@ -24,13 +24,18 @@ export const useChatSocket = (roomCode) => {
     }
   }, []);
 
+  // Update reference room code
+  useEffect(() => {
+    currentRoomRef.current = roomCode;
+  }, [roomCode]);
+
+
   // global listeners
   useEffect(() => {
     const handleNewMessage = (msg) => {
       addMessage(msg.roomCode, msg);
       // cập nhật room lên đầu danh sách
       moveRoomToTop(msg.roomCode);
-      if (msg.senderId !== user.userId) addMessage(msg);
     };
 
     const handleNewMessageNotification = (payload) => {
@@ -49,28 +54,14 @@ export const useChatSocket = (roomCode) => {
     };
 
     // room event
-    const handleHostJoined = (data) => {
-      addNotification({
-        type: "info",
-        message: `${data.name} (Host) đã tham gia`,
-      });
-      setRoomParticipants(data.roomCode, (prev) => [...prev, data]);
-    };
-
-    const handleStaffJoined = (data) => {
-      addNotification({
-        type: "info",
-        message: `${data.name} (Staff) đã vào hỗ trợ`,
-      });
-      setRoomParticipants(data.roomCode, (prev) => [...prev, data]);
-    };
-
     const handleUserJoined = (data) => {
-      setRoomParticipants(data.roomCode, (prev) => [...prev, data]);
+      console.log('user join');
+
     };
 
     const handleUserLeft = (data) => {
-      removeRoomParticipant(data.roomCode, data.userId);
+      console.log('leave room');
+
     };
 
     const handleRoomClosed = (data) => {
@@ -104,8 +95,6 @@ export const useChatSocket = (roomCode) => {
 
     socket.on("messages_seen", handleSeenMessages);
 
-    socket.on("host_joined", handleHostJoined);
-    socket.on("staff_joined", handleStaffJoined);
     socket.on("user_joined", handleUserJoined);
     socket.on("user_left", handleUserLeft);
 
@@ -123,8 +112,6 @@ export const useChatSocket = (roomCode) => {
 
       socket.off("messages_seen", handleSeenMessages);
 
-      socket.off("host_joined", handleHostJoined);
-      socket.off("staff_joined", handleStaffJoined);
       socket.off("user_joined", handleUserJoined);
       socket.off("user_left", handleUserLeft);
 
@@ -138,13 +125,12 @@ export const useChatSocket = (roomCode) => {
 
   // send message
   const sendMessage = useCallback(async (msg) => {
-    if (!msg.roomCode || !msg.content?.trim()) return;
-    // Gửi lên server
-    socket.emit("send_message", {
-      roomCode: msg.roomCode,
-      content: msg.content,
-      type: msg.type || "text",
-    });
+    if (!msg.roomCode) return;
+
+    // Text message: kiểm tra content
+    if (msg.type === "text" && !msg.content?.trim()) return;
+
+    socket.emit("send_message", msg);
 
     // reorder room khi user gửi tin
     moveRoomToTop(msg.roomCode);
@@ -173,8 +159,9 @@ export const useChatSocket = (roomCode) => {
 
   // leave room
   const leaveRoom = () => {
-    if (currentRoomRef.current) {
-      socket.emit("leave_room", currentRoomRef.current);
+    const room = currentRoomRef.current;
+    if (room) {
+      socket.emit("leave_room", room);
       currentRoomRef.current = null;
     }
   };
@@ -189,32 +176,19 @@ export const useChatSocket = (roomCode) => {
         socket.emit("leave_room", currentRoomRef.current);
       }
 
-      resetMessages();
-
+      // join room mới
       socket.emit("join_room", roomCode);
-
       currentRoomRef.current = roomCode;
 
-      // Lắng nghe phản hồi join room
-      const handleRoomJoined = (data) => {
-        setRoomParticipants(roomCode, () => data.participants || []);
-        addNotification({
-          type: "success",
-          message: data.message ?? "Đã vào phòng",
-        });
-      };
+      // Cập nhật store để ChatWindow render
+      setCurrentRoom(roomCode);
 
-      socket.on("room_joined", handleRoomJoined);
+      // Load messages
+      fetchMessages(roomCode);
 
-      currentRoomRef.current = roomCode;
-
-      // Cleanup listener khi leave hoặc join room khác
-      return () => {
-        socket.off("room_joined", handleRoomJoined);
-      };
-    },
-    [addNotification, setRoomParticipants, resetMessages]
-  );
+      // Update rooms list:
+      fetchRooms(user?.userId);
+    }, [fetchMessages, fetchRooms, setCurrentRoom, user]);
 
   return { sendMessage, joinRoom, leaveRoom, sendTyping, stopTyping, markMessagesAsSeen };
 };

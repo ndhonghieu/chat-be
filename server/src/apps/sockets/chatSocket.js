@@ -135,7 +135,7 @@ export const registerChatEvents = (io) => {
         socket.emit('room_joined', {
           roomCode,
           message: 'Successfully joined room',
-          participants: room.participants.length,
+          participants: room.participants,
           role: userRole,
         });
 

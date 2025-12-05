@@ -22,14 +22,15 @@ export default function ChatSidebar() {
 
   useEffect(() => {
     fetchRooms(user?.userId);
-  }, [user?.userId, currentRoom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   const handleCreateRoom = async () => {
     try {
       setCreating(true);
-      const room = await createRoom();
-      joinRoom(room?.roomCode);
+      const { room } = await createRoom();
       fetchRooms(user?.userId)
+      joinRoom(room?.roomCode);
     } catch (err) {
       console.error("❌ Create room error:", err.message);
     } finally {
@@ -39,10 +40,14 @@ export default function ChatSidebar() {
 
   const handleSelectRoom = async (room) => {
     setCurrentRoom(room.roomCode);
+    joinRoom(room.roomCode);
     await fetchMessages(room.roomCode);
-    markMessagesAsSeen(
-      messages.map(m => m._id)
-    );
+    const messageIds = messages
+      .filter(msg => !msg.seenBy?.some(s => s.userId === user.userId))
+      .map(msg => msg._id);
+    if (messageIds.length > 0) {
+      markMessagesAsSeen(messageIds);
+    }
     fetchRooms(user.userId);
   };
 

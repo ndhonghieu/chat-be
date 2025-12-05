@@ -140,22 +140,4 @@ export const useChatStore = create((set, get) => ({
       notifications: [...state.notifications, { id: Date.now(), ...noti }],
     })),
 
-  setRoomParticipants: (roomCode, fn) =>
-    set((state) => ({
-      participants: {
-        ...state.participants,
-        [roomCode]: fn(state.participants[roomCode] || []),
-      },
-    })),
-
-  removeRoomParticipant: (roomCode, userId) =>
-    set((state) => ({
-      participants: {
-        ...state.participants,
-        [roomCode]: (state.participants[roomCode] || []).filter(
-          (p) => p.userId !== userId
-        ),
-      },
-    })),
-  resetMessages: () => set({ messages: [] }),
 }));

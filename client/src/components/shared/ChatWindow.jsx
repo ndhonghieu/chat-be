@@ -19,7 +19,10 @@ export default function ChatWindow({ onLeaveRoom }) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  useEffect(scrollToBottom, [messages]);
+  useEffect(() => {
+    setText("");
+    scrollToBottom();
+  }, [currentRoom, messages]);
 
   const handleSend = (imageMessage) => {
     if (imageMessage) {
@@ -76,10 +79,9 @@ export default function ChatWindow({ onLeaveRoom }) {
     if (messageIds.length > 0) {
       console.log("Marking messages as seen:", messageIds);
       markMessagesAsSeen(messageIds);
-      // fetchRooms(user.userId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, currentRoom]);
+  }, []);
 
   return (
     <div className="flex flex-col h-full bg-white rounded-2xl shadow">
