@@ -16,7 +16,7 @@ export default function MessageItem({ message }) {
           </div>
         )}
         <div
-          className={`px-3 py-2 rounded-2xl max-w-xs ${isMine ? "bg-green-500 text-white" : "bg-gray-200 text-gray-900"
+          className={`px-3 py-2 rounded-2xl break-words max-w-md ${isMine ? "bg-green-500 text-white" : "bg-gray-200 text-gray-900"
             }`}
         >
           {message.type === "image" ? (

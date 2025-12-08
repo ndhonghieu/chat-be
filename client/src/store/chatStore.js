@@ -51,7 +51,6 @@ export const useChatStore = create((set, get) => ({
         // thêm vào rooms list
         set((state) => ({
           rooms: [room, ...state.rooms.filter(r => r.roomCode !== room.roomCode)],
-          currentRoom: room.roomCode,
           // thêm tin nhắn hệ thống
           messages: initialMessage ? [initialMessage] : [],
         }));

@@ -16,7 +16,7 @@ export default function ChatSidebar() {
     fetchMessages,
     setCurrentRoom
   } = useChatStore();
-  const { joinRoom, markMessagesAsSeen } = useChatSocket();
+  const { joinRoom, markMessagesAsSeen } = useChatSocket(currentRoom);
   const { user } = useAuth();
   const [creating, setCreating] = useState(false);
 
@@ -29,8 +29,8 @@ export default function ChatSidebar() {
     try {
       setCreating(true);
       const { room } = await createRoom();
-      fetchRooms(user?.userId)
       joinRoom(room?.roomCode);
+      await fetchRooms(user?.userId)
     } catch (err) {
       console.error("❌ Create room error:", err.message);
     } finally {

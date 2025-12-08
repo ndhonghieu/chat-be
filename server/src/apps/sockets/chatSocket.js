@@ -19,7 +19,7 @@ const TYPING_TIMEOUT_MS = 5000; // 5s auto-stop typing
 
 export const registerChatEvents = (io) => {
   io.on('connection', (socket) => {
-    console.log(`✅ User connected: ${socket.user.username} (${socket.user.role}) - ${socket.id}`);
+    console.log(`✅ User connected: ${socket.user.name} (${socket.user.role}) - ${socket.id}`);
 
     const userId = socket.user.userId || socket.user._id;
 
@@ -37,7 +37,6 @@ export const registerChatEvents = (io) => {
     if (onlineUsers.get(userId).size === 1) {
       socket.broadcast.emit('user_online', {
         userId,
-        username: socket.user.username,
         name: socket.user.name,
         role: socket.user.role,
         timestamp: new Date(),
@@ -82,7 +81,7 @@ export const registerChatEvents = (io) => {
           if (!isParticipant) {
             room.participants.push({ userId, role: 'host' });
             await room.save();
-            console.log(`👑 Host ${user.username} auto-added to room ${roomCode}`);
+            console.log(`👑 Host ${user.name} auto-added to room ${roomCode}`);
           }
         } else if (userRole === 'staff') {
           if (!isParticipant) {
@@ -101,7 +100,7 @@ export const registerChatEvents = (io) => {
             }
             room.participants.push({ userId, role: 'staff' });
             await room.save();
-            console.log(`💼 Staff ${user.username} auto-added to room ${roomCode}`);
+            console.log(`💼 Staff ${user.name} auto-added to room ${roomCode}`);
           }
         } else {
           if (!isParticipant) {
@@ -142,7 +141,6 @@ export const registerChatEvents = (io) => {
         if (userRole === 'host') {
           socket.to(roomCode).emit('host_joined', {
             userId,
-            username: user.username,
             name: user.name,
             message: `${user.name} (Host) đã tham gia để hỗ trợ`,
             roomCode,
@@ -152,7 +150,6 @@ export const registerChatEvents = (io) => {
         } else if (userRole === 'staff') {
           socket.to(roomCode).emit('staff_joined', {
             userId,
-            username: user.username,
             name: user.name,
             message: `${user.name} (Staff) đã vào hỗ trợ`,
             roomCode,
@@ -162,7 +159,6 @@ export const registerChatEvents = (io) => {
         } else {
           socket.to(roomCode).emit('user_joined', {
             userId,
-            username: user.username,
             name: user.name,
             role: userRole,
             roomCode,
@@ -224,11 +220,11 @@ export const registerChatEvents = (io) => {
           name: user.name,
           role: user.role,
           isGuest: user.isGuest,
-          message: `${user.username} (${user.role}) left the room`,
+          message: `${user.name} (${user.role}) left the room`,
           timestamp: new Date(),
         });
 
-        console.log(`👋 ${user.username} (${user.role}) left room: ${roomCode}`);
+        console.log(`👋 ${user.name} (${user.role}) left room: ${roomCode}`);
       } catch (err) {
         console.error('❌ Error leaving room:', err);
       }
@@ -307,15 +303,14 @@ export const registerChatEvents = (io) => {
         if (isGuest) {
           senderData = {
             userId: senderId,
-            name: socket.user.username || 'Guest',
+            name: socket.user.name || 'Guest',
             role: 'guest',
           };
         } else {
-          const sender = await User.findById(senderId).select('username email role');
+          const sender = await User.findById(senderId).select('name role');
           senderData = {
             userId: sender._id.toString(),
-            username: sender.username,
-            email: sender.email,
+            name: sender.name,
             role: sender.role,
           };
         }
@@ -388,7 +383,7 @@ export const registerChatEvents = (io) => {
 
               await sendEmailNotification({
                 recipientId,
-                title: `Tin nhắn mới từ ${message.senderId.username}`,
+                title: `Tin nhắn mới từ ${message.senderId.name}`,
                 message: content,
                 data: {
                   roomCode,
@@ -435,7 +430,7 @@ export const registerChatEvents = (io) => {
               messageId: message._id.toString(),
               sender: {
                 userId: message.senderId._id.toString(),
-                username: message.senderId.username,
+                name: message.senderId.name,
                 role: message.senderId.role,
               },
               preview:
@@ -456,7 +451,7 @@ export const registerChatEvents = (io) => {
 
         socket.emit('message_sent', { success: true, messageId: message._id });
 
-        console.log(`💬 Message from ${socket.user.username} in room ${roomCode} saved to DB`);
+        console.log(`💬 Message from ${socket.user.name} in room ${roomCode} saved to DB`);
       } catch (error) {
         console.error('❌ Error sending message:', error);
         socket.emit('error_message', { message: 'Failed to send message' });
@@ -546,13 +541,13 @@ export const registerChatEvents = (io) => {
           messageIds,
           seenBy: {
             userId,
-            username: socket.user.username,
+            name: socket.user.name,
             seenAt: new Date(),
           },
           fullySeenMessageIds,
         });
 
-        console.log(`✔✔ ${messageIds.length} messages marked as seen by ${socket.user.username}`);
+        console.log(`✔✔ ${messageIds.length} messages marked as seen by ${socket.user.name}`);
         if (fullySeenMessageIds.length > 0) {
           console.log(`✔✔ ${fullySeenMessageIds.length} messages fully seen by all participants`);
         }
@@ -601,7 +596,7 @@ export const registerChatEvents = (io) => {
             roomCode,
           });
           typingTimeouts.delete(typingKey);
-          console.log(`⏱️ Auto-stopped typing for ${socket.user.username} in ${roomCode}`);
+          console.log(`⏱️ Auto-stopped typing for ${socket.user.name} in ${roomCode}`);
         }, TYPING_TIMEOUT_MS);
 
         typingTimeouts.set(typingKey, timeoutId);
@@ -609,12 +604,12 @@ export const registerChatEvents = (io) => {
         // ✅ 5. BROADCAST TYPING
         socket.to(roomCode).emit('user_typing', {
           userId: socket.user.userId,
-          username: socket.user.username,
+          name: socket.user.name,
           role: socket.user.role,
           roomCode,
         });
 
-        console.log(`⌨️ ${socket.user.username} is typing in ${roomCode}`);
+        console.log(`⌨️ ${socket.user.name} is typing in ${roomCode}`);
       } catch (error) {
         console.error('❌ Error handling typing event:', error);
         socket.emit('error_message', { message: 'Failed to send typing indicator' });
@@ -636,7 +631,7 @@ export const registerChatEvents = (io) => {
           roomCode,
         });
 
-        console.log(`⌨️ ${socket.user.username} stopped typing in ${roomCode}`);
+        console.log(`⌨️ ${socket.user.name} stopped typing in ${roomCode}`);
       } catch (error) {
         console.error('❌ Error handling stop_typing event:', error);
       }
@@ -654,14 +649,14 @@ export const registerChatEvents = (io) => {
 
           socket.broadcast.emit('user_offline', {
             userId: socket.user.userId,
-            username: socket.user.username,
+            name: socket.user.name,
             role: socket.user.role,
             timestamp: new Date(),
           });
 
           socket.broadcast.emit('user_status_changed', {
             userId: socket.user.userId,
-            username: socket.user.username,
+            name: socket.user.name,
             role: socket.user.role,
             status: 'offline',
             timestamp: new Date(),
@@ -681,12 +676,12 @@ export const registerChatEvents = (io) => {
       });
 
       const remainingTabs = onlineUsers.has(userId) ? onlineUsers.get(userId).size : 0;
-      console.log(`❌ ${socket.user.username} disconnected: ${reason}`);
+      console.log(`❌ ${socket.user.name} disconnected: ${reason}`);
       console.log(`👤 User has ${remainingTabs} remaining tab(s)`);
     });
 
     socket.on('error', (error) => {
-      console.error(`⚠️ Socket error for ${socket.user.username}:`, error);
+      console.error(`⚠️ Socket error for ${socket.user.name}:`, error);
     });
   });
 };

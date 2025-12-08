@@ -32,6 +32,20 @@ export const useChatSocket = (roomCode) => {
 
   // global listeners
   useEffect(() => {
+    console.log("Socket listener registered");
+
+    // đảm bảo không thêm listener trùng
+    socket.off("new_message");
+    socket.off("new_message_notification");
+    socket.off("user_typing");
+    socket.off("user_stop_typing");
+    socket.off("messages_seen");
+    socket.off("user_joined");
+    socket.off("user_left");
+    socket.off("room_closed");
+    socket.off("user_online");
+    socket.off("user_offline");
+
     const handleNewMessage = (msg) => {
       addMessage(msg.roomCode, msg);
       // cập nhật room lên đầu danh sách
@@ -163,6 +177,7 @@ export const useChatSocket = (roomCode) => {
     if (room) {
       socket.emit("leave_room", room);
       currentRoomRef.current = null;
+      setCurrentRoom(null);
     }
   };
 
