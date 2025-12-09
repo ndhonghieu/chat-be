@@ -151,6 +151,7 @@ export const useChatSocket = (roomCode) => {
 
     // Text message: kiểm tra content
     if (msg.type === "text" && !msg.content?.trim()) return;
+    if (msg.type === "image" && !msg.imageUrl) return;
 
     socket.emit("send_message", msg);
 
@@ -159,13 +160,10 @@ export const useChatSocket = (roomCode) => {
   }, [moveRoomToTop]);
 
   // typing
-  // cũng trong useChatSocket.js
-const sendTyping = () => {
-  if (!currentRoomRef.current) return;
-  console.log("emit typing for room:", currentRoomRef.current);
-  socket.emit("typing", currentRoomRef.current);
-};
-
+  const sendTyping = () => {
+    if (!currentRoomRef.current) return;
+    socket.emit("typing", currentRoomRef.current);
+  };
 
   const stopTyping = () => {
     if (!currentRoomRef.current) return;

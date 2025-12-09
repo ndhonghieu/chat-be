@@ -18,13 +18,13 @@ export const chatApi = {
 };
 
 // Upload image 
-export const uploadImage = (file, currentRoom) => {
-  const form = new FormData();
-  form.append("image", file);
-  form.append("currentRoom", currentRoom);
+export const uploadImage = async (file, roomCode) => {
+  const formData = new FormData();
+  formData.append("imageFile", file);
 
-  return axiosClient.post(`/upload/image/${currentRoom}`, form, {
-    headers: { "Content-Type": "multipart/form-data" }
+  return await axiosClient.post(`/upload/image/${roomCode}`, formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
   });
 };
-

@@ -50,14 +50,12 @@ export default function MessageInput({ value, onChange, onSend }) {
     setUploading(true);
     try {
       const res = await uploadImage(file, currentRoom);
-      const imageUrl = res.data;
-      console.log(res.data);
-
-      // if (imageUrl) {
-      //   onSend({ type: "image", url: imageUrl });
-      //   setPreview(null);
-      //   setFile(null);
-      // }
+      const { isSuccess, fileURL } = res;
+      if (isSuccess) {
+        onSend({ type: "image", imageUrl: fileURL });
+        setPreview(null);
+        setFile(null);
+      }
     } catch (err) {
       console.error("Upload image failed:", err);
       alert("Tải ảnh lên thất bại!");
