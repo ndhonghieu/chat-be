@@ -19,7 +19,7 @@ const seedUsers = [
         workday: [
             new Date('2025-12-01'),
             new Date('2025-12-02'),
-            new Date('2025-12-04')
+            new Date('2025-12-08')
         ]
     },
     {
@@ -28,7 +28,7 @@ const seedUsers = [
         status: 'busy',
         workday: [
             new Date('2025-12-02'),
-            new Date('2025-12-05')
+            new Date('2025-12-08')
         ]
     },
     {
@@ -37,7 +37,7 @@ const seedUsers = [
         status: 'available',
         workday: [
             new Date('2025-12-03'),
-            new Date('2025-12-04')
+            new Date('2025-12-08')
         ]
     },
     {
@@ -47,7 +47,7 @@ const seedUsers = [
     {
         _id: new mongoose.Types.ObjectId('000000000000000000000000'),
         username: 'system',
-        name: 'Chat bot',
+        name: 'System',
         role: 'system',
     },
 ];

@@ -77,9 +77,7 @@ export const decodeToken = (token) => {
 };
 
 export const generateGuestToken = (payload) => {
-
-  const accessToken = generateAccessToken(payload);
-  const refreshToken = generateRefreshToken(payload)
+  const { accessToken, refreshToken } = generateTokens(payload);
   return {
     accessToken,
     guestUser: payload,

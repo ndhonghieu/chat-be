@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { ImagePlus, X, SendHorizonal } from "lucide-react";
 import { uploadImage } from "../../services/api";
+import { useChatStore } from "../../store/chatStore";
 
 export default function MessageInput({ value, onChange, onSend }) {
+  const { currentRoom } = useChatStore();
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState(null);
   const [file, setFile] = useState(null);
@@ -42,19 +44,20 @@ export default function MessageInput({ value, onChange, onSend }) {
     setFile(selected);
   };
 
-  const handleSendImage = async () => {
+  const handleUploadImage = async () => {
     if (!file) return;
 
     setUploading(true);
     try {
-      const res = await uploadImage(file);
-      const imageUrl = res.data?.url;
+      const res = await uploadImage(file, currentRoom);
+      const imageUrl = res.data;
+      console.log(res.data);
 
-      if (imageUrl) {
-        onSend({ type: "image", url: imageUrl });
-        setPreview(null);
-        setFile(null);
-      }
+      // if (imageUrl) {
+      //   onSend({ type: "image", url: imageUrl });
+      //   setPreview(null);
+      //   setFile(null);
+      // }
     } catch (err) {
       console.error("Upload image failed:", err);
       alert("Tải ảnh lên thất bại!");
@@ -107,7 +110,7 @@ export default function MessageInput({ value, onChange, onSend }) {
         {/* button send */}
         <div className="py-1">
           <button
-            onClick={() => (preview ? handleSendImage() : onSend())}
+            onClick={() => (preview ? handleUploadImage() : onSend())}
             disabled={uploading}
             className={`text-gray-700 rounded-full p-2 hover:bg-gray-200 transition ${uploading ? "opacity-50 cursor-not-allowed" : ""
               }`}

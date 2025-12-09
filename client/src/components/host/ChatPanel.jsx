@@ -1,17 +1,10 @@
-import React, { useEffect } from "react";
+import React from "react";
 import ChatSidebar from "./ChatSidebar";
 import ChatWindow from "../shared/ChatWindow";
 import { useChatStore } from "../../store/chatStore";
 
 export default function ChatPanel() {
-  const { currentRoom, fetchMessages } = useChatStore();
-
-  useEffect(() => {
-    if (currentRoom) {
-      fetchMessages(currentRoom);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentRoom]);
+  const { currentRoom } = useChatStore();
 
   return (
     <div className="flex h-svh bg-gray-50 overflow-hidden">

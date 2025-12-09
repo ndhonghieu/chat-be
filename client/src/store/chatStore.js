@@ -51,7 +51,6 @@ export const useChatStore = create((set, get) => ({
         // thêm vào rooms list
         set((state) => ({
           rooms: [room, ...state.rooms.filter(r => r.roomCode !== room.roomCode)],
-          currentRoom: room.roomCode,
           // thêm tin nhắn hệ thống
           messages: initialMessage ? [initialMessage] : [],
         }));
@@ -135,9 +134,9 @@ export const useChatStore = create((set, get) => ({
     set({ typingUsers });
   },
 
-  addNotification: (noti) =>
-    set((state) => ({
-      notifications: [...state.notifications, { id: Date.now(), ...noti }],
-    })),
+  // addNotification: (noti) =>
+  //   set((state) => ({
+  //     notifications: [...state.notifications, { id: Date.now(), ...noti }],
+  //   })),
 
 }));

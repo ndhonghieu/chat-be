@@ -5,10 +5,9 @@ import { useAuth } from "./useAuth";
 
 export const useChatSocket = (roomCode) => {
   const {
-    addMessage,
+    messages,
     setTyping,
     updateSeenMessages,
-    addNotification,
     moveRoomToTop,
     setCurrentRoom,
     fetchMessages,
@@ -32,14 +31,37 @@ export const useChatSocket = (roomCode) => {
 
   // global listeners
   useEffect(() => {
-    const handleNewMessage = (msg) => {
-      addMessage(msg.roomCode, msg);
+    console.log("Socket listener registered");
+
+    // đảm bảo không thêm listener trùng
+    socket.off("new_message");
+    socket.off("new_message_notification");
+    socket.off("user_typing");
+    socket.off("user_stop_typing");
+    socket.off("messages_seen");
+    socket.off("user_joined");
+    socket.off("user_left");
+    socket.off("room_closed");
+    // socket.off("user_online");
+    // socket.off("user_offline");
+
+    const handleNewMessage = async (msg) => {
+      const roomCode = msg.roomCode;
+      const current = currentRoomRef.current;
+
       // cập nhật room lên đầu danh sách
       moveRoomToTop(msg.roomCode);
+      fetchRooms(user.userId);
+
+      // nếu tin nhắn thuộc room hiện tại thì đánh dấu đã xem
+      if (roomCode === current) {
+        markMessagesAsSeen([msg._id]);
+        fetchMessages(current);
+      }
     };
 
     const handleNewMessageNotification = (payload) => {
-      addNotification(payload);
+      // addNotification(payload);
     };
 
     const handleTyping = ({ userId }) => setTyping(userId, true);
@@ -65,26 +87,26 @@ export const useChatSocket = (roomCode) => {
     };
 
     const handleRoomClosed = (data) => {
-      addNotification({
-        type: "info",
-        message: data.message,
-      });
+      // addNotification({
+      //   type: "info",
+      //   message: data.message,
+      // });
     }
 
     // user status online/offline
-    const handleUserOnline = (u) => {
-      addNotification({
-        type: "success",
-        message: `${u.name} đã online`,
-      });
-    };
+    // const handleUserOnline = (u) => {
+    //   addNotification({
+    //     type: "success",
+    //     message: `${u.name} đã online`,
+    //   });
+    // };
 
-    const handleUserOffline = (u) => {
-      addNotification({
-        type: "warning",
-        message: `${u.name} đã offline`,
-      });
-    };
+    // const handleUserOffline = (u) => {
+    //   addNotification({
+    //     type: "warning",
+    //     message: `${u.name} đã offline`,
+    //   });
+    // };
 
     // Set up listeners
     socket.on("new_message", handleNewMessage);
@@ -100,8 +122,8 @@ export const useChatSocket = (roomCode) => {
 
     socket.on("room_closed", handleRoomClosed);
 
-    socket.on("user_online", handleUserOnline);
-    socket.on("user_offline", handleUserOffline);
+    // socket.on("user_online", handleUserOnline);
+    // socket.on("user_offline", handleUserOffline);
 
     return () => {
       socket.off("new_message", handleNewMessage);
@@ -117,8 +139,8 @@ export const useChatSocket = (roomCode) => {
 
       socket.off("room_closed", handleRoomClosed);
 
-      socket.off("user_online", handleUserOnline);
-      socket.off("user_offline", handleUserOffline);
+      // socket.off("user_online", handleUserOnline);
+      // socket.off("user_offline", handleUserOffline);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -163,6 +185,7 @@ export const useChatSocket = (roomCode) => {
     if (room) {
       socket.emit("leave_room", room);
       currentRoomRef.current = null;
+      setCurrentRoom(null);
     }
   };
 
@@ -186,9 +209,20 @@ export const useChatSocket = (roomCode) => {
       // Load messages
       fetchMessages(roomCode);
 
+      const messageIds = messages
+        .filter(msg => !msg.seenBy?.some(s => s.userId === user.userId))
+        .map(msg => msg._id);
+
+      console.log(
+        messageIds
+      );
+
+      if (messageIds.length > 0) {
+        markMessagesAsSeen(messageIds);
+      }
       // Update rooms list:
       fetchRooms(user?.userId);
-    }, [fetchMessages, fetchRooms, setCurrentRoom, user]);
+    }, [fetchMessages, fetchRooms, markMessagesAsSeen, messages, setCurrentRoom, user.userId]);
 
   return { sendMessage, joinRoom, leaveRoom, sendTyping, stopTyping, markMessagesAsSeen };
 };

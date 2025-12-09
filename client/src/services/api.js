@@ -17,12 +17,14 @@ export const chatApi = {
   markSeen: (roomId, messageIds) => axiosClient.put(`/chat/room/${roomId}/messages/seen`, messageIds),
 };
 
-// Upload image — uses upload route (not under /api per your server: /upload/image)
-export const uploadImage = (file) => {
-  const base = (process.env.REACT_APP_API_BASE || 'http://localhost:4000/api').replace('/api', '');
-  const url = `${base}/upload/image`;
+// Upload image 
+export const uploadImage = (file, currentRoom) => {
   const form = new FormData();
-  form.append('image', file);
-  return axiosClient.post(url, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  form.append("image", file);
+  form.append("currentRoom", currentRoom);
+
+  return axiosClient.post(`/upload/image/${currentRoom}`, form, {
+    headers: { "Content-Type": "multipart/form-data" }
+  });
 };
 

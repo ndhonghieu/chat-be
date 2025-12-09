@@ -6,9 +6,9 @@ import { useChatSocket } from "../../hooks/useChatSocket";
 
 export default function JoinRoomInput() {
   const [code, setCode] = useState("");
-  const { fetchRooms, fetchMessages, setCurrentRoom } = useChatStore();
+  const { fetchRooms, fetchMessages, setCurrentRoom, currentRoom } = useChatStore();
   const { user } = useAuth();
-  const { joinRoom } = useChatSocket();
+  const { joinRoom } = useChatSocket(currentRoom);
 
   const handleJoin = async () => {
     try {
@@ -20,6 +20,7 @@ export default function JoinRoomInput() {
         fetchRooms(user.userId);
         fetchMessages(roomCode);
       }
+      setCode("");
     } catch {
       alert("❌ Không tìm thấy room này");
     }
