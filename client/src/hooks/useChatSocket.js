@@ -159,10 +159,13 @@ export const useChatSocket = (roomCode) => {
   }, [moveRoomToTop]);
 
   // typing
-  const sendTyping = () => {
-    if (!currentRoomRef.current) return;
-    socket.emit("typing", currentRoomRef.current);
-  };
+  // cũng trong useChatSocket.js
+const sendTyping = () => {
+  if (!currentRoomRef.current) return;
+  console.log("emit typing for room:", currentRoomRef.current);
+  socket.emit("typing", currentRoomRef.current);
+};
+
 
   const stopTyping = () => {
     if (!currentRoomRef.current) return;
