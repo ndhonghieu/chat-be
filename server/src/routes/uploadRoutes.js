@@ -1,78 +1,61 @@
 // routes/uploadRoutes.js
 import express from 'express';
 import multer from 'multer';
+import authenticate from '../apps/middlewares/auth.js';
+import FormData from 'form-data';
 
 const router = express.Router();
 
-// ✅ Multer cấu hình bộ nhớ tạm
+// Multer
 const storage = multer.memoryStorage();
-
-// Single upload
 const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith('image/')) {
-      return cb(new Error('Only image files are allowed!'));
+});
+
+router.post('/image/:roomCode', authenticate, upload.single("image"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        isSuccess: false,
+        message: "No image file provided"
+      });
     }
-    file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    cb(null, true);
-  },
-});
 
-// Multi upload
-const uploadMultiple = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024, files: 20 },
-  fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith('image/')) {
-      return cb(new Error('Only image files are allowed!'));
+    const { currentRoom } = req.body;
+
+    if (!currentRoom) {
+      return res.status(400).json({
+        isSuccess: false,
+        message: "Missing room code",
+      });
     }
-    file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    cb(null, true);
-  },
-});
 
-// 🧩 ROUTES
-router.post('/image', upload.single('image'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ success: false, message: 'No image file provided' });
+    // Tạo form gửi qua server 103.98
+    const form = new FormData();
+    form.append("RoomCode", currentRoom);
+    form.append("ImageFile", req.file.buffer, req.file.originalname);
+
+    const uploadRes = await fetch("http://103.98.152.198:3333", {
+      method: "POST",
+      body: form,
+      headers: form.getHeaders(),
+    });
+
+    const result = await uploadRes.json();
+
+    return res.json({
+      isSuccess: true,
+      message: "Image uploaded successfully",
+      fileURL: result.fileURL,
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      isSuccess: false,
+      message: `Upload error: ${error.message}`,
+    });
   }
-
-  const base64 = req.file.buffer.toString('base64');
-  const dataUrl = `data:${req.file.mimetype};base64,${base64}`;
-
-  res.json({
-    success: true,
-    message: 'Image uploaded successfully',
-    data: {
-      originalName: req.file.originalname,
-      size: req.file.size,
-      mimetype: req.file.mimetype,
-      temporaryUrl: dataUrl,
-      expiresAt: new Date(Date.now() + 86400000).toISOString(),
-    },
-  });
-});
-
-router.post('/images', uploadMultiple.array('images', 20), (req, res) => {
-  if (!req.files?.length) {
-    return res.status(400).json({ success: false, message: 'No image files provided' });
-  }
-
-  const uploadedImages = req.files.map((file) => ({
-    originalName: file.originalname,
-    size: file.size,
-    mimetype: file.mimetype,
-    temporaryUrl: `data:${file.mimetype};base64,${file.buffer.toString('base64')}`,
-    expiresAt: new Date(Date.now() + 86400000).toISOString(),
-  }));
-
-  res.json({
-    success: true,
-    message: `${req.files.length} images uploaded successfully`,
-    data: { count: req.files.length, images: uploadedImages },
-  });
 });
 
 export default router;

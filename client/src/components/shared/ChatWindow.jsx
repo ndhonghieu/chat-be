@@ -8,7 +8,7 @@ import ChatHeader from "./ChatHeader.jsx";
 import TypingIndicator from "../TypingIndicator.jsx";
 
 export default function ChatWindow({ onLeaveRoom }) {
-  const { currentRoom, messages, typingUsers, fetchRooms } = useChatStore();
+  const { currentRoom, messages, typingUsers, fetchRooms, fetchMessages } = useChatStore();
   const [text, setText] = useState("");
   const { user } = useAuth();
   const { sendMessage, sendTyping, stopTyping, leaveRoom, markMessagesAsSeen } = useChatSocket(currentRoom);
@@ -29,11 +29,11 @@ export default function ChatWindow({ onLeaveRoom }) {
       sendMessage({
         roomCode: currentRoom,
         type: "image",
-        url: imageMessage.url,
+        content: "",
+        imageUrl: imageMessage.url,
         senderId: user.userId,
         createdAt: new Date().toISOString(),
       });
-      return;
     }
 
     if (!text.trim()) return;
@@ -46,8 +46,10 @@ export default function ChatWindow({ onLeaveRoom }) {
     });
 
     setText("");
+    setIsTyping(false);
     stopTyping();
     fetchRooms(user.userId);
+    fetchMessages(currentRoom);
   };
 
   const handleChange = (e) => {

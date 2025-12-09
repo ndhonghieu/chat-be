@@ -66,7 +66,6 @@ export const loginController = async (req, res) => {
         refreshToken: tokens.refreshToken,
         user: {
           id: user._id,
-          username: user.username,
           name: user.name,
           email: user.email,
           role: user.role,
@@ -128,7 +127,6 @@ export const refreshTokenController = async (req, res) => {
       tokens = generateTokens(user);
       responseUser = {
         userId: user._id,
-        username: user.username,
         name: user.name,
         role: user.role,
         isGuest: user.isGuest
@@ -137,7 +135,6 @@ export const refreshTokenController = async (req, res) => {
       tokens = generateTokens(decoded);
       responseUser = {
         userId: decoded.userId,
-        username: decoded.username,
         name: decoded.name,
         role: decoded.role || 'tenant',
         isGuest: true,
@@ -193,7 +190,6 @@ export const createGuestToken = async (req, res) => {
     const guestId = new mongoose.Types.ObjectId();
     const payload = {
       userId: guestId.toString(),
-      username: `guest_${guestId.toString().slice(-6)}`,
       name: `guest_${guestId.toString().slice(-6)}`,
       role: 'tenant',
       isGuest: true,

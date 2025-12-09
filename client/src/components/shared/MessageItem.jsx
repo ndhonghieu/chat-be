@@ -5,7 +5,7 @@ import { useAuth } from "../../hooks/useAuth";
 export default function MessageItem({ message }) {
   const { user } = useAuth();
 
-  const isMine = message.senderId === user?.userId;
+  const isMine = message.senderId._id === user?.userId;
 
   return (
     <div className={`flex ${isMine ? "justify-end" : "justify-start"}`}>

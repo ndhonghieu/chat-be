@@ -9,14 +9,12 @@ import { useChatSocket } from "../../hooks/useChatSocket";
 export default function ChatSidebar() {
   const {
     rooms,
-    messages,
     fetchRooms,
     createRoom,
     currentRoom,
-    fetchMessages,
     setCurrentRoom
   } = useChatStore();
-  const { joinRoom, markMessagesAsSeen } = useChatSocket(currentRoom);
+  const { joinRoom } = useChatSocket(currentRoom);
   const { user } = useAuth();
   const [creating, setCreating] = useState(false);
 
@@ -39,16 +37,9 @@ export default function ChatSidebar() {
   };
 
   const handleSelectRoom = async (room) => {
-    setCurrentRoom(room.roomCode);
+    // setCurrentRoom(room.roomCode);
     joinRoom(room.roomCode);
-    await fetchMessages(room.roomCode);
-    const messageIds = messages
-      .filter(msg => !msg.seenBy?.some(s => s.userId === user.userId))
-      .map(msg => msg._id);
-    if (messageIds.length > 0) {
-      markMessagesAsSeen(messageIds);
-    }
-    fetchRooms(user.userId);
+    await fetchRooms(user?.userId)
   };
 
   return (

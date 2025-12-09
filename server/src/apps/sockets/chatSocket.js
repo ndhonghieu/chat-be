@@ -5,6 +5,7 @@ import {
   sendPushNotification,
   sendEmailNotification,
 } from '../lib/notificationService.mock.js';
+import { User } from '../models/User.js';
 // ========================================
 // GLOBAL TRACKING MAPS
 // ========================================
@@ -123,6 +124,14 @@ export const registerChatEvents = (io) => {
           }
         )
 
+        await User.updateOne(
+          {
+            _id: user.userId,
+            role: 'staff'
+          },
+          { $set: { status: "busy" } }
+        );
+
         // ✅ TRACK ACTIVE ROOM PER SOCKET (not per user)
         if (!activeRooms.has(socket.id)) {
           activeRooms.set(socket.id, new Set());
@@ -204,6 +213,14 @@ export const registerChatEvents = (io) => {
             $set: { "participants.$.isLeave": true }
           }
         )
+
+        await User.updateOne(
+          {
+            _id: userId,
+            role: 'staff'
+          },
+          { $set: { status: "available" } }
+        );
 
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
 
@@ -605,7 +622,6 @@ export const registerChatEvents = (io) => {
         socket.to(roomCode).emit('user_typing', {
           userId: socket.user.userId,
           name: socket.user.name,
-          role: socket.user.role,
           roomCode,
         });
 

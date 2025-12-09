@@ -134,9 +134,9 @@ export const useChatStore = create((set, get) => ({
     set({ typingUsers });
   },
 
-  addNotification: (noti) =>
-    set((state) => ({
-      notifications: [...state.notifications, { id: Date.now(), ...noti }],
-    })),
+  // addNotification: (noti) =>
+  //   set((state) => ({
+  //     notifications: [...state.notifications, { id: Date.now(), ...noti }],
+  //   })),
 
 }));

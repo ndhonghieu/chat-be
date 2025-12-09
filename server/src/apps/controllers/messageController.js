@@ -47,28 +47,29 @@ export const getMessagesByRoomId = async (req, res) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate('senderId', 'username name email role')
+        .populate('senderId', 'name role')
         .lean(),
 
       Message.countDocuments({ roomCode: roomId }),
     ]);
 
+    // Tìm guest participant trong room
+    const guestParticipant = room.participants.find(
+      (p) => p.isGuest === true
+    );
+
     const messagesData = messages.map((msg) => {
-      if (msg.senderId && msg.senderId._id) {
-        return msg;
-      } else {
+      if (msg.senderId === null) {
         return {
           ...msg,
-          senderId: userId,
-          sender: {
-            userId,
-            username: user.username || 'Unknown User',
-            name: user.name || 'Unknown',
-            email: user.email || 'unknown@example.com',
-            role: user.role || 'tenant',
+          senderId: {
+            _id: guestParticipant.userId,
+            name: guestParticipant.name,
+            role: guestParticipant.role,
           },
         };
       }
+      return msg;
     });
 
     const totalPages = Math.ceil(totalMessages / limit);
@@ -104,7 +105,7 @@ export const getMessagesByRoomId = async (req, res) => {
 export const createMessage = async (req, res) => {
   try {
     const { roomId } = req.params;
-    const { content, type = 'text', imageUrl } = req.body;
+    const { content, type, imageUrl } = req.body;
     const user = req.user;
 
     // ========================================
@@ -180,15 +181,14 @@ export const createMessage = async (req, res) => {
     console.log('✅ Message created with senderId:', message.senderId);
 
     // POPULATE SENDER INFO VỚI NULL CHECK
-    await message.populate('senderId', 'username email role');
+    await message.populate('senderId', 'name role');
 
     // Kiểm tra nếu populate không tìm thấy user
     let senderData;
     if (message.senderId && message.senderId._id) {
       senderData = {
         userId: message.senderId._id,
-        username: message.senderId.username,
-        email: message.senderId.email,
+        name: message.senderId.name,
         role: message.senderId.role,
       };
     } else {
@@ -196,8 +196,7 @@ export const createMessage = async (req, res) => {
       console.warn('⚠️ Sender not found in database, using fallback data');
       senderData = {
         userId: userId,
-        username: user.username || 'Unknown User',
-        email: user.email || 'unknown@example.com',
+        name: user.name || 'Unknown User',
         role: user.role || 'tenant',
       };
     }
@@ -245,7 +244,7 @@ export const createMessage = async (req, res) => {
 
           await sendEmailNotification({
             recipientId,
-            title: `Tin nhắn mới từ ${senderData.username}`,
+            title: `Tin nhắn mới từ ${senderData.name}`,
             message: content,
             data: {
               roomCode: roomId,
@@ -283,7 +282,7 @@ export const createMessage = async (req, res) => {
             messageId: message._id.toString(),
             sender: {
               userId: senderData.userId.toString(),
-              username: senderData.username,
+              name: senderData.name,
               role: senderData.role,
             },
             preview:
@@ -395,7 +394,7 @@ export const markMessagesAsSeen = async (req, res) => {
       await Message.updateMany({ _id: { $in: fullySeenMessageIds } }, { isSeen: true });
     }
 
-    console.log(`✔✔ ${result.modifiedCount} messages marked as seen by ${user.username || userId}`);
+    console.log(`✔✔ ${result.modifiedCount} messages marked as seen by ${user.name || userId}`);
 
     return res.status(200).json({
       success: true,
@@ -406,7 +405,7 @@ export const markMessagesAsSeen = async (req, res) => {
         fullySeenMessageIds,
         seenBy: {
           userId,
-          username: user.username,
+          name: user.name,
           seenAt: new Date(),
         },
       },
@@ -458,7 +457,7 @@ export const getUnreadCount = async (req, res) => {
       'seenBy.userId': { $ne: userObjectId },
     })
       .sort({ createdAt: -1 })
-      .populate('senderId', 'username role')
+      .populate('senderId', 'name role')
       .lean();
 
     return res.status(200).json({
@@ -474,7 +473,7 @@ export const getUnreadCount = async (req, res) => {
               (lastUnreadMessage.content.length > 50 ? '...' : ''),
             sender: {
               userId: lastUnreadMessage.senderId._id,
-              username: lastUnreadMessage.senderId.username,
+              name: lastUnreadMessage.senderId.name,
               role: lastUnreadMessage.senderId.role,
             },
             timestamp: lastUnreadMessage.createdAt,
@@ -601,7 +600,7 @@ export const markRead = async (req, res) => {
         fullySeenMessageIds,
         seenBy: {
           userId,
-          username: user.username,
+          name: user.name,
           seenAt: new Date(),
         },
       },
