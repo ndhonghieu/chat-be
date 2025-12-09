@@ -287,19 +287,34 @@ export const registerChatEvents = (io) => {
     // ========================================
     socket.on('send_message', async (data) => {
       try {
-        const { roomCode, content, type } = data;
-        const senderId = socket.user.userId;
-        const isGuest = socket.user.isGuest;
+        const { roomCode, content, type, imageUrl, senderId } = data;
 
-        if (!roomCode || !content) {
+        if (!roomCode) {
           return socket.emit('error_message', {
             event: 'send_message',
-            message: 'roomCode and content are required',
+            message: 'roomCode is required',
           });
         }
 
+        if (type === "text" && (!content || !content.trim())) {
+          return socket.emit('error_message', {
+            event: 'send_message',
+            message: 'content is required for text messages',
+          });
+        }
+
+        if (type === "image" && !imageUrl) {
+          return socket.emit('error_message', {
+            event: 'send_message',
+            message: 'imageUrl is required for image messages',
+          });
+        }
+
+        const room = await Room.findOne({ roomCode });
+        const sender = await room.participants.find(p => p.userId.toString() === senderId.toString());
+
         // Xác thực quyền truy cập phòng
-        const access = await checkRoomAccess(roomCode, socket.user);
+        const access = await checkRoomAccess(roomCode, sender);
         if (!access.allowed) {
           return socket.emit('error_message', {
             event: 'send_message',
@@ -313,31 +328,22 @@ export const registerChatEvents = (io) => {
           senderId,
           content,
           type,
+          imageUrl: type === "image" ? imageUrl : null,
           isSeen: false,
         });
-
-        let senderData;
-        if (isGuest) {
-          senderData = {
-            userId: senderId,
-            name: socket.user.name || 'Guest',
-            role: 'guest',
-          };
-        } else {
-          const sender = await User.findById(senderId).select('name role');
-          senderData = {
-            userId: sender._id.toString(),
-            name: sender.name,
-            role: sender.role,
-          };
-        }
 
         const messageData = {
           messageId: message._id.toString(),
           roomCode,
           senderId,
           content,
-          sender: senderData,
+          imageUrl,
+          type,
+          sender: {
+            userId: sender.userId,
+            name: sender.name,
+            role: sender.role,
+          },
           timestamp: message.createdAt,
           isSeen: false,
         };
@@ -345,8 +351,6 @@ export const registerChatEvents = (io) => {
         // ========================================
         // ✅ IMPROVED NOTIFICATION LOGIC
         // ========================================
-        const room = await Room.findOne({ roomCode });
-
         if (room) {
 
           console.log('🚩 [socket] ENTER NOTIFY BLOCK for room', roomCode);

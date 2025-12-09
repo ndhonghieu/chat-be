@@ -15,7 +15,10 @@ const messageSchema = new mongoose.Schema(
     },
     content: {
       type: String,
-      required: true,
+      default: "",
+      required: function () {
+        return this.type === "text";
+      },
     },
     type: {
       type: String,

@@ -53,7 +53,7 @@ export default function MessageItem({ message }) {
             isMine ? "bg-green-500 text-white" : "bg-gray-100 text-gray-900",
           ].join(" ")}
         >
-          {message?.imageUrl ? (
+          {message.type === "image" ? (
             <img
               src={message.imageUrl}
               alt="attachment"
@@ -78,8 +78,8 @@ export default function MessageItem({ message }) {
               className={`whitespace-nowrap ${
                 // hiển thị nhạt/đậm theo trạng thái
                 isSeen ? (isMine ? "text-black/90" : "text-black/80")
-                       : (isMine ? "text-black/70" : "text-black/60")
-              }`}
+                  : (isMine ? "text-black/70" : "text-black/60")
+                }`}
               title={isSeen ? "Tin nhắn đã được đọc" : "Chưa có đủ người đọc"}
             >
               {isSeen ? "Đã xem" : "Chưa xem"}

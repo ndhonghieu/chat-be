@@ -3,6 +3,8 @@ import express from 'express';
 import multer from 'multer';
 import authenticate from '../apps/middlewares/auth.js';
 import FormData from 'form-data';
+import axios from 'axios';
+import { env } from '../config/env.js';
 
 const router = express.Router();
 
@@ -13,7 +15,7 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
-router.post('/image/:roomCode', authenticate, upload.single("image"), async (req, res) => {
+router.post('/image/:roomCode', authenticate, upload.single("imageFile"), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({
@@ -22,9 +24,9 @@ router.post('/image/:roomCode', authenticate, upload.single("image"), async (req
       });
     }
 
-    const { currentRoom } = req.body;
+    const { roomCode } = req.params;
 
-    if (!currentRoom) {
+    if (!roomCode) {
       return res.status(400).json({
         isSuccess: false,
         message: "Missing room code",
@@ -33,24 +35,25 @@ router.post('/image/:roomCode', authenticate, upload.single("image"), async (req
 
     // Tạo form gửi qua server 103.98
     const form = new FormData();
-    form.append("RoomCode", currentRoom);
-    form.append("ImageFile", req.file.buffer, req.file.originalname);
-
-    const uploadRes = await fetch("http://103.98.152.198:3333", {
-      method: "POST",
-      body: form,
-      headers: form.getHeaders(),
+    form.append("imageFile", req.file.buffer, {
+      filename: req.file.originalname,
+      contentType: req.file.mimetype
     });
 
-    const result = await uploadRes.json();
+    const BASE_IMG_URL = `${env.BASE_IMG_URL}/File/Upload` || "http://103.98.152.198:3333/File/Upload"
+    const uploadRes = await axios.post(
+      BASE_IMG_URL,
+      form,
+      { headers: form.getHeaders() }
+    );
 
     return res.json({
       isSuccess: true,
       message: "Image uploaded successfully",
-      fileURL: result.fileURL,
+      fileURL: uploadRes.data.fileURL,
     });
-
   } catch (error) {
+    console.log("UPLOAD ERROR:", error);
     return res.status(500).json({
       isSuccess: false,
       message: `Upload error: ${error.message}`,

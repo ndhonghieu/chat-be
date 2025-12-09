@@ -28,12 +28,16 @@ export default function ChatWindow({ onLeaveRoom }) {
     if (imageMessage) {
       sendMessage({
         roomCode: currentRoom,
-        type: "image",
+        type: imageMessage.type,
         content: "",
-        imageUrl: imageMessage.url,
+        imageUrl: imageMessage.imageUrl,
         senderId: user.userId,
         createdAt: new Date().toISOString(),
       });
+
+      fetchRooms(user.userId);
+      fetchMessages(currentRoom);
+      return;
     }
 
     if (!text.trim()) return;
