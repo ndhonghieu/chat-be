@@ -15,9 +15,9 @@ const messageSchema = new mongoose.Schema(
     },
     content: {
       type: String,
-      default: "",
+      default: '',
       required: function () {
-        return this.type === "text";
+        return this.type === 'text';
       },
     },
     type: {
@@ -45,6 +45,46 @@ const messageSchema = new mongoose.Schema(
         },
       },
     ],
+    isEdited: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    editedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // Lưu lịch sử chỉnh sửa (immutability)
+    editHistory: [
+      {
+        content: {
+          type: String,
+          required: true,
+        },
+        editedAt: {
+          type: Date,
+          default: Date.now,
+        },
+        editedBy: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+        },
+      },
+    ],
+
+    // Soft delete (optional)
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );
@@ -69,6 +109,28 @@ messageSchema.methods.getSeenByUsers = function () {
     userId: s.userId,
     seenAt: s.seenAt,
   }));
+};
+
+messageSchema.methods.softDelete = function () {
+  this.isDeleted = true;
+  this.deletedAt = new Date();
+  return this;
+};
+
+messageSchema.methods.editContent = function (newContent, editorUserId) {
+  // Lưu nội dung cũ vào history
+  this.editHistory.push({
+    content: this.content,
+    editedAt: this.editedAt || this.createdAt,
+    editedBy: editorUserId,
+  });
+
+  // Cập nhật nội dung mới
+  this.content = newContent;
+  this.isEdited = true;
+  this.editedAt = new Date();
+
+  return this;
 };
 
 export const Message = mongoose.model('Message', messageSchema);

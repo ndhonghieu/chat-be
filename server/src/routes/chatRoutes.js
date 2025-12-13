@@ -6,6 +6,7 @@ import {
   markMessagesAsSeen,
   getUnreadCount,
   markRead,
+  getMessageEditHistory,
 } from '../apps/controllers/messageController.js';
 import {
   createRoom,
@@ -42,5 +43,8 @@ router.get('/unseen/total/:userId', authenticate, countUnseenAll);
 
 // POST /api/chat/messages/read/:roomId - Mark all messages in a room as seen (kept as GET in current codebase)
 router.get('/messages/read/:roomId', authenticate, markRead);
+
+// GET /api/chat/room/:roomCode/messages/:messageId/history
+router.get('/room/:roomCode/messages/:messageId/history', authenticate, getMessageEditHistory);
 
 export default router;

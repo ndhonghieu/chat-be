@@ -1,10 +1,7 @@
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import { checkRoomAccess } from '../lib/roomAccess.js';
-import {
-  sendPushNotification,
-  sendEmailNotification,
-} from '../lib/notificationService.mock.js';
+import { sendPushNotification, sendEmailNotification } from '../lib/notificationService.mock.js';
 import { User } from '../models/User.js';
 // ========================================
 // GLOBAL TRACKING MAPS
@@ -44,9 +41,7 @@ export const registerChatEvents = (io) => {
       });
     }
 
-    console.log(
-      `👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`,
-    );
+    console.log(`👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`);
 
     // ========================================
     // JOIN ROOM EVENT
@@ -117,19 +112,19 @@ export const registerChatEvents = (io) => {
         await Room.updateOne(
           {
             roomCode,
-            "participants.userId": user.userId
+            'participants.userId': user.userId,
           },
           {
-            $set: { "participants.$.isLeave": false }
-          }
-        )
+            $set: { 'participants.$.isLeave': false },
+          },
+        );
 
         await User.updateOne(
           {
             _id: user.userId,
-            role: 'staff'
+            role: 'staff',
           },
-          { $set: { status: "busy" } }
+          { $set: { status: 'busy' } },
         );
 
         // ✅ TRACK ACTIVE ROOM PER SOCKET (not per user)
@@ -175,8 +170,6 @@ export const registerChatEvents = (io) => {
           });
           console.log(`👤 ${user.name} (${userRole}) joined room: ${roomCode}`);
         }
-
-
       } catch (error) {
         console.error('❌ Error joining room:', error);
         socket.emit('error_message', {
@@ -207,19 +200,19 @@ export const registerChatEvents = (io) => {
         await Room.updateOne(
           {
             roomCode: roomCode,
-            "participants.userId": userId
+            'participants.userId': userId,
           },
           {
-            $set: { "participants.$.isLeave": true }
-          }
-        )
+            $set: { 'participants.$.isLeave': true },
+          },
+        );
 
         await User.updateOne(
           {
             _id: userId,
-            role: 'staff'
+            role: 'staff',
           },
-          { $set: { status: "available" } }
+          { $set: { status: 'available' } },
         );
 
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
@@ -265,10 +258,10 @@ export const registerChatEvents = (io) => {
           {
             $set: {
               status: 'closed',
-              "participants.$[].isLeave": true,
-            }
-          }
-        )
+              'participants.$[].isLeave': true,
+            },
+          },
+        );
 
         const user = socket.user;
         io.to(roomCode).emit('room_closed', {
@@ -296,14 +289,14 @@ export const registerChatEvents = (io) => {
           });
         }
 
-        if (type === "text" && (!content || !content.trim())) {
+        if (type === 'text' && (!content || !content.trim())) {
           return socket.emit('error_message', {
             event: 'send_message',
             message: 'content is required for text messages',
           });
         }
 
-        if (type === "image" && !imageUrl) {
+        if (type === 'image' && !imageUrl) {
           return socket.emit('error_message', {
             event: 'send_message',
             message: 'imageUrl is required for image messages',
@@ -311,7 +304,9 @@ export const registerChatEvents = (io) => {
         }
 
         const room = await Room.findOne({ roomCode });
-        const sender = await room.participants.find(p => p.userId.toString() === senderId.toString());
+        const sender = await room.participants.find(
+          (p) => p.userId.toString() === senderId.toString(),
+        );
 
         // Xác thực quyền truy cập phòng
         const access = await checkRoomAccess(roomCode, sender);
@@ -328,7 +323,7 @@ export const registerChatEvents = (io) => {
           senderId,
           content,
           type,
-          imageUrl: type === "image" ? imageUrl : null,
+          imageUrl: type === 'image' ? imageUrl : null,
           isSeen: false,
         });
 
@@ -352,7 +347,6 @@ export const registerChatEvents = (io) => {
         // ✅ IMPROVED NOTIFICATION LOGIC
         // ========================================
         if (room) {
-
           console.log('🚩 [socket] ENTER NOTIFY BLOCK for room', roomCode);
           console.log(
             '👥 [socket] Room participants:',
@@ -365,7 +359,6 @@ export const registerChatEvents = (io) => {
           for (const participant of room.participants) {
             const recipientId = participant.userId.toString();
 
-
             // skip sender
             if (recipientId === senderId.toString()) {
               console.log('🧪 [socket notify] skip sender', recipientId);
@@ -377,19 +370,13 @@ export const registerChatEvents = (io) => {
 
             const socketsCount = recipientSockets ? recipientSockets.size : 0;
 
-            console.log(
-              `🧪 [socket notify] recipient ${recipientId} socketsCount =`,
-              socketsCount,
-            );
+            console.log(`🧪 [socket notify] recipient ${recipientId} socketsCount =`, socketsCount);
 
             // CASE 1: OFFLINE → MOCK PUSH + EMAIL
             if (!recipientSockets || socketsCount === 0) {
-              console.log(
-                `🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
-              );
+              console.log(`🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`);
 
-              const preview80 =
-                content.length > 80 ? content.slice(0, 77) + '...' : content;
+              const preview80 = content.length > 80 ? content.slice(0, 77) + '...' : content;
 
               await sendPushNotification({
                 recipientId,
@@ -422,22 +409,15 @@ export const registerChatEvents = (io) => {
             let isViewingInAnyTab = false;
 
             for (const sid of recipientSockets) {
-              if (
-                activeRooms.has(sid) &&
-                activeRooms.get(sid).has(roomCode)
-              ) {
+              if (activeRooms.has(sid) && activeRooms.get(sid).has(roomCode)) {
                 isViewingInAnyTab = true;
                 break;
               }
             }
 
-            console.log(
-              `🧪 [socket notify] isViewing for ${recipientId} =`,
-              isViewingInAnyTab,
-            );
+            console.log(`🧪 [socket notify] isViewing for ${recipientId} =`, isViewingInAnyTab);
 
             if (isViewingInAnyTab) {
-
               console.log(
                 `👁️ [socket] User ${recipientId} đang xem room ${roomCode} → không gửi notification`,
               );
@@ -454,16 +434,13 @@ export const registerChatEvents = (io) => {
                 name: message.senderId.name,
                 role: message.senderId.role,
               },
-              preview:
-                content.length > 50 ? content.slice(0, 47) + '...' : content,
+              preview: content.length > 50 ? content.slice(0, 47) + '...' : content,
               timestamp: message.createdAt,
             });
 
             console.log(
-
               `🔔 [socket] In-app notification sent to user ${recipientId} (${socketsCount} tab(s))`,
             );
-
           }
         }
 
@@ -479,16 +456,168 @@ export const registerChatEvents = (io) => {
       }
     });
 
+    // ========================================
+    // EDIT MESSAGE EVENT
+    // ========================================
+    socket.on('edit_message', async (data) => {
+      try {
+        const { messageId, newContent, roomCode } = data;
+
+        // Validate input
+        if (!messageId || !newContent || !roomCode) {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'messageId, newContent, and roomCode are required',
+          });
+        }
+
+        if (newContent.trim().length === 0) {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'Message content cannot be empty',
+          });
+        }
+
+        // Tìm message
+        const message = await Message.findById(messageId);
+
+        if (!message) {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'Message not found',
+          });
+        }
+
+        // Xác thực quyền sở hữu
+        if (message.senderId.toString() !== socket.user.userId.toString()) {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'You can only edit your own messages',
+          });
+        }
+
+        // Validate room
+        if (message.roomCode !== roomCode) {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'Message does not belong to this room',
+          });
+        }
+
+        // Kiểm tra đã xóa chưa
+        if (message.isDeleted) {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'Cannot edit deleted message',
+          });
+        }
+
+        // Cập nhật message (immutability)
+        message.editContent(newContent.trim(), socket.user.userId);
+        await message.save();
+
+        // Populate sender info
+        await message.populate('senderId', 'name role');
+
+        // Broadcast message_updated
+        const updatedMessageData = {
+          messageId: message._id.toString(),
+          roomCode: message.roomCode,
+          content: message.content,
+          type: message.type,
+          imageUrl: message.imageUrl,
+          sender: {
+            userId: message.senderId._id.toString(),
+            name: message.senderId.name,
+            role: message.senderId.role,
+          },
+          isEdited: message.isEdited,
+          editedAt: message.editedAt,
+          editHistoryCount: message.editHistory.length,
+          createdAt: message.createdAt,
+          updatedAt: message.updatedAt,
+        };
+
+        io.to(roomCode).emit('message_updated', updatedMessageData);
+
+        console.log(`✏️ Message ${messageId} edited by ${socket.user.name} in room ${roomCode}`);
+      } catch (error) {
+        console.error('❌ Error editing message:', error);
+        socket.emit('error', {
+          event: 'edit_message',
+          message: 'Failed to edit message',
+        });
+      }
+    });
+
+    // ========================================
+    // GET EDIT HISTORY EVENT (Optional)
+    // ========================================
+    socket.on('get_edit_history', async (data) => {
+      try {
+        const { messageId } = data;
+
+        if (!messageId) {
+          return socket.emit('error', {
+            event: 'get_edit_history',
+            message: 'messageId is required',
+          });
+        }
+
+        const message = await Message.findById(messageId)
+          .populate('editHistory.editedBy', 'name role')
+          .select('editHistory content isEdited editedAt');
+
+        if (!message) {
+          return socket.emit('error', {
+            event: 'get_edit_history',
+            message: 'Message not found',
+          });
+        }
+
+        const historyData = message.editHistory.map((h) => ({
+          content: h.content,
+          editedAt: h.editedAt,
+          editedBy: h.editedBy
+            ? {
+                userId: h.editedBy._id,
+                name: h.editedBy.name,
+                role: h.editedBy.role,
+              }
+            : null,
+        }));
+
+        // Thêm version hiện tại
+        historyData.push({
+          content: message.content,
+          editedAt: message.editedAt || message.createdAt,
+          isCurrent: true,
+        });
+
+        socket.emit('edit_history_received', {
+          messageId: message._id,
+          history: historyData,
+          totalEdits: message.editHistory.length,
+        });
+      } catch (error) {
+        console.error('❌ Error getting edit history:', error);
+        socket.emit('error', {
+          event: 'get_edit_history',
+          message: 'Failed to get edit history',
+        });
+      }
+    });
+
     // read message event
     socket.on('read_message', async (data) => {
       try {
         const user = socket.user;
         const userId = user?.userId;
         if (!userId) {
-          console.error("❌ userId is missing in socket.user:", socket.user);
-          return socket.emit("error_message", { message: "Invalid user session" });
+          console.error('❌ userId is missing in socket.user:', socket.user);
+          return socket.emit('error_message', { message: 'Invalid user session' });
         }
-        console.log(user)
+        console.log(user);
         const { roomCode, messageIds } = data;
 
         if (!roomCode || !messageIds || !Array.isArray(messageIds)) {
