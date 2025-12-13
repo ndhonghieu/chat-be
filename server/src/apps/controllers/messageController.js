@@ -29,7 +29,9 @@ export const getMessagesByRoomId = async (req, res) => {
     }
 
     const userId = user.userId || user._id;
-    const isParticipant = room.participants.some((p) => p?.userId?.toString() === userId?.toString());
+    const isParticipant = room.participants.some(
+      (p) => p?.userId?.toString() === userId?.toString(),
+    );
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -54,9 +56,7 @@ export const getMessagesByRoomId = async (req, res) => {
     ]);
 
     // Tìm guest participant trong room
-    const guestParticipant = room.participants.find(
-      (p) => p.isGuest === true
-    );
+    const guestParticipant = room.participants.find((p) => p.isGuest === true);
 
     const messagesData = messages.map((msg) => {
       if (msg.senderId === null) {
@@ -224,12 +224,9 @@ export const createMessage = async (req, res) => {
 
         // CASE 1: OFFLINE → PUSH + EMAIL (MOCK)
         if (!sockets || sockets.size === 0) {
-          console.log(
-            `🔵 [REST] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
-          );
+          console.log(`🔵 [REST] User ${recipientId} offline → trigger PUSH/EMAIL mock`);
 
-          const preview80 =
-            content.length > 80 ? content.slice(0, 77) + '...' : content;
+          const preview80 = content.length > 80 ? content.slice(0, 77) + '...' : content;
 
           await sendPushNotification({
             recipientId,
@@ -259,10 +256,7 @@ export const createMessage = async (req, res) => {
         // CASE 2: ONLINE nhưng đang mở đúng room → không notify
         let isViewing = false;
         for (const socketId of sockets) {
-          if (
-            activeRooms.has(socketId) &&
-            activeRooms.get(socketId).has(roomId)
-          ) {
+          if (activeRooms.has(socketId) && activeRooms.get(socketId).has(roomId)) {
             isViewing = true;
             break;
           }
@@ -285,8 +279,7 @@ export const createMessage = async (req, res) => {
               name: senderData.name,
               role: senderData.role,
             },
-            preview:
-              content.length > 50 ? content.slice(0, 47) + '...' : content,
+            preview: content.length > 50 ? content.slice(0, 47) + '...' : content,
             timestamp: message.createdAt,
           });
 
@@ -467,17 +460,17 @@ export const getUnreadCount = async (req, res) => {
         unreadCount,
         lastUnreadMessage: lastUnreadMessage
           ? {
-            messageId: lastUnreadMessage._id,
-            content:
-              lastUnreadMessage.content.substring(0, 50) +
-              (lastUnreadMessage.content.length > 50 ? '...' : ''),
-            sender: {
-              userId: lastUnreadMessage.senderId._id,
-              name: lastUnreadMessage.senderId.name,
-              role: lastUnreadMessage.senderId.role,
-            },
-            timestamp: lastUnreadMessage.createdAt,
-          }
+              messageId: lastUnreadMessage._id,
+              content:
+                lastUnreadMessage.content.substring(0, 50) +
+                (lastUnreadMessage.content.length > 50 ? '...' : ''),
+              sender: {
+                userId: lastUnreadMessage.senderId._id,
+                name: lastUnreadMessage.senderId.name,
+                role: lastUnreadMessage.senderId.role,
+              },
+              timestamp: lastUnreadMessage.createdAt,
+            }
           : null,
       },
     });
@@ -514,10 +507,8 @@ export const markRead = async (req, res) => {
       });
     }
 
-    // Kiểm tra user trong room 
-    const isParticipant = room.participants.some(
-      (p) => p.userId.toString() === userId.toString()
-    );
+    // Kiểm tra user trong room
+    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -530,7 +521,7 @@ export const markRead = async (req, res) => {
     const messagesToSee = await Message.find({
       roomCode: roomId,
       senderId: { $ne: userObjectId },
-      'seenBy.userId': { $ne: userObjectId }
+      'seenBy.userId': { $ne: userObjectId },
     }).select('_id senderId seenBy');
 
     if (messagesToSee.length === 0) {
@@ -540,8 +531,8 @@ export const markRead = async (req, res) => {
         data: {
           updatedCount: 0,
           messageIds: [],
-          fullySeenMessageIds: []
-        }
+          fullySeenMessageIds: [],
+        },
       });
     }
 
@@ -551,7 +542,7 @@ export const markRead = async (req, res) => {
     const result = await Message.updateMany(
       {
         _id: { $in: messageIds },
-        roomCode: roomId
+        roomCode: roomId,
       },
       {
         $addToSet: {
@@ -560,7 +551,7 @@ export const markRead = async (req, res) => {
             seenAt: new Date(),
           },
         },
-      }
+      },
     );
 
     // Lấy lại messages để tính fullySeen
@@ -585,10 +576,7 @@ export const markRead = async (req, res) => {
     }
 
     if (fullySeenMessageIds.length > 0) {
-      await Message.updateMany(
-        { _id: { $in: fullySeenMessageIds } },
-        { isSeen: true }
-      );
+      await Message.updateMany({ _id: { $in: fullySeenMessageIds } }, { isSeen: true });
     }
 
     return res.status(200).json({
@@ -613,4 +601,98 @@ export const markRead = async (req, res) => {
       error: process.env.NODE_ENV === 'development' ? error.message : undefined,
     });
   }
-}
+};
+
+/**
+ * GET /api/chat/room/:roomCode/messages/:messageId/history
+ * Lấy lịch sử chỉnh sửa của một message
+ */
+export const getMessageEditHistory = async (req, res) => {
+  try {
+    const { messageId, roomCode } = req.params;
+    const user = req.user;
+
+    if (!messageId) {
+      return res.status(400).json({
+        success: false,
+        message: 'messageId is required',
+      });
+    }
+
+    const message = await Message.findById(messageId)
+      .populate('senderId', 'name role')
+      .populate('editHistory.editedBy', 'name role');
+
+    if (!message) {
+      return res.status(404).json({
+        success: false,
+        message: 'Message not found',
+      });
+    }
+
+    // Kiểm tra quyền
+    const room = await Room.findOne({ roomCode: message.roomCode });
+    if (!room) {
+      return res.status(404).json({
+        success: false,
+        message: 'Room not found',
+      });
+    }
+
+    const userId = user.userId || user._id;
+    const isParticipant = room.participants.some(
+      (p) => p?.userId?.toString() === userId?.toString(),
+    );
+
+    if (!isParticipant && user.role !== 'host') {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to this message history',
+      });
+    }
+
+    const historyData = message.editHistory.map((h) => ({
+      content: h.content,
+      editedAt: h.editedAt,
+      editedBy: h.editedBy
+        ? {
+            userId: h.editedBy._id,
+            name: h.editedBy.name,
+            role: h.editedBy.role,
+          }
+        : null,
+    }));
+
+    const currentVersion = {
+      content: message.content,
+      editedAt: message.editedAt || message.createdAt,
+      editedBy: {
+        userId: message.senderId._id,
+        name: message.senderId.name,
+        role: message.senderId.role,
+      },
+      isCurrent: true,
+    };
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        messageId: message._id,
+        originalContent:
+          message.editHistory.length > 0 ? message.editHistory[0].content : message.content,
+        currentContent: message.content,
+        isEdited: message.isEdited,
+        totalEdits: message.editHistory.length,
+        history: [...historyData, currentVersion],
+        createdAt: message.createdAt,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Error getting message edit history:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while fetching edit history',
+      error: process.env.NODE_ENV === 'development' ? error.message : undefined,
+    });
+  }
+};
