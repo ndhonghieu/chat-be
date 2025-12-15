@@ -15,9 +15,9 @@ const messageSchema = new mongoose.Schema(
     },
     content: {
       type: String,
-      default: '',
+      default: "",
       required: function () {
-        return this.type === 'text';
+        return this.type === "text";
       },
     },
     type: {
@@ -109,28 +109,6 @@ messageSchema.methods.getSeenByUsers = function () {
     userId: s.userId,
     seenAt: s.seenAt,
   }));
-};
-
-messageSchema.methods.softDelete = function () {
-  this.isDeleted = true;
-  this.deletedAt = new Date();
-  return this;
-};
-
-messageSchema.methods.editContent = function (newContent, editorUserId) {
-  // Lưu nội dung cũ vào history
-  this.editHistory.push({
-    content: this.content,
-    editedAt: this.editedAt || this.createdAt,
-    editedBy: editorUserId,
-  });
-
-  // Cập nhật nội dung mới
-  this.content = newContent;
-  this.isEdited = true;
-  this.editedAt = new Date();
-
-  return this;
 };
 
 export const Message = mongoose.model('Message', messageSchema);

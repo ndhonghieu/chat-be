@@ -1,6 +1,5 @@
 // src/apps/middlewares/auth.js
 import { verifyAccessToken } from '../lib/jwt.js';
-import mongoose from 'mongoose';
 
 export const authenticate = (req, res, next) => {
   try {

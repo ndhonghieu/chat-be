@@ -60,7 +60,9 @@ export const getMessagesByRoomId = async (req, res) => {
     ]);
 
     // Tìm guest participant trong room
-    const guestParticipant = room.participants.find((p) => p.isGuest === true);
+    const guestParticipant = room.participants.find(
+      (p) => p.isGuest === true
+    );
 
     const messagesData = messages.map((msg) => {
       if (msg.senderId === null && guestParticipant) {
@@ -228,9 +230,12 @@ export const createMessage = async (req, res) => {
 
         // CASE 1: OFFLINE → PUSH + EMAIL (MOCK)
         if (!sockets || sockets.size === 0) {
-          console.log(`🔵 [REST] User ${recipientId} offline → trigger PUSH/EMAIL mock`);
+          console.log(
+            `🔵 [REST] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
+          );
 
-          const preview80 = content.length > 80 ? content.slice(0, 77) + '...' : content;
+          const preview80 =
+            content.length > 80 ? content.slice(0, 77) + '...' : content;
 
           await sendPushNotification({
             recipientId,
@@ -260,7 +265,10 @@ export const createMessage = async (req, res) => {
         // CASE 2: ONLINE nhưng đang mở đúng room → không notify
         let isViewing = false;
         for (const socketId of sockets) {
-          if (activeRooms.has(socketId) && activeRooms.get(socketId).has(roomId)) {
+          if (
+            activeRooms.has(socketId) &&
+            activeRooms.get(socketId).has(roomId)
+          ) {
             isViewing = true;
             break;
           }
@@ -283,7 +291,8 @@ export const createMessage = async (req, res) => {
               username: senderData.username,
               role: senderData.role,
             },
-            preview: content.length > 50 ? content.slice(0, 47) + '...' : content,
+            preview:
+              content.length > 50 ? content.slice(0, 47) + '...' : content,
             timestamp: message.createdAt,
           });
 
@@ -532,8 +541,8 @@ export const markRead = async (req, res) => {
         data: {
           updatedCount: 0,
           messageIds: [],
-          fullySeenMessageIds: [],
-        },
+          fullySeenMessageIds: []
+        }
       });
     }
 
@@ -543,7 +552,7 @@ export const markRead = async (req, res) => {
     const result = await Message.updateMany(
       {
         _id: { $in: messageIds },
-        roomCode: roomId,
+        roomCode: roomId
       },
       {
         $addToSet: {
@@ -552,7 +561,7 @@ export const markRead = async (req, res) => {
             seenAt: new Date(),
           },
         },
-      },
+      }
     );
 
     // Lấy lại messages để tính fullySeen
@@ -577,7 +586,10 @@ export const markRead = async (req, res) => {
     }
 
     if (fullySeenMessageIds.length > 0) {
-      await Message.updateMany({ _id: { $in: fullySeenMessageIds } }, { isSeen: true });
+      await Message.updateMany(
+        { _id: { $in: fullySeenMessageIds } },
+        { isSeen: true }
+      );
     }
 
     return res.status(200).json({

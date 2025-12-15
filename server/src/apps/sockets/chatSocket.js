@@ -1,7 +1,10 @@
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import { checkRoomAccess } from '../lib/roomAccess.js';
-import { sendPushNotification, sendEmailNotification } from '../lib/notificationService.mock.js';
+import {
+  sendPushNotification,
+  sendEmailNotification,
+} from '../lib/notificationService.mock.js';
 import { User } from '../models/User.js';
 // ========================================
 // GLOBAL TRACKING MAPS
@@ -41,7 +44,9 @@ export const registerChatEvents = (io) => {
       });
     }
 
-    console.log(`👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`);
+    console.log(
+      `👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`,
+    );
 
     // ========================================
     // JOIN ROOM EVENT
@@ -86,19 +91,19 @@ export const registerChatEvents = (io) => {
         await Room.updateOne(
           {
             roomCode,
-            'participants.userId': user.userId,
+            "participants.userId": user.userId
           },
           {
-            $set: { 'participants.$.isLeave': false },
-          },
-        );
+            $set: { "participants.$.isLeave": false }
+          }
+        )
 
         await User.updateOne(
           {
             _id: user.userId,
-            role: 'staff',
+            role: 'staff'
           },
-          { $set: { status: 'busy' } },
+          { $set: { status: "busy" } }
         );
 
         // ✅ TRACK ACTIVE ROOM PER SOCKET (not per user)
@@ -144,6 +149,8 @@ export const registerChatEvents = (io) => {
           });
           console.log(`👤 ${user.name} (${userRole}) joined room: ${roomCode}`);
         }
+
+
       } catch (error) {
         console.error('❌ Error joining room:', error);
         socket.emit('error_message', {
@@ -174,19 +181,19 @@ export const registerChatEvents = (io) => {
         await Room.updateOne(
           {
             roomCode: roomCode,
-            'participants.userId': userId,
+            "participants.userId": userId
           },
           {
-            $set: { 'participants.$.isLeave': true },
-          },
-        );
+            $set: { "participants.$.isLeave": true }
+          }
+        )
 
         await User.updateOne(
           {
             _id: userId,
-            role: 'staff',
+            role: 'staff'
           },
-          { $set: { status: 'available' } },
+          { $set: { status: "available" } }
         );
 
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
@@ -232,10 +239,10 @@ export const registerChatEvents = (io) => {
           {
             $set: {
               status: 'closed',
-              'participants.$[].isLeave': true,
-            },
-          },
-        );
+              "participants.$[].isLeave": true,
+            }
+          }
+        )
 
         const user = socket.user;
         io.to(roomCode).emit('room_closed', {
@@ -263,14 +270,14 @@ export const registerChatEvents = (io) => {
           });
         }
 
-        if (type === 'text' && (!content || !content.trim())) {
+        if (type === "text" && (!content || !content.trim())) {
           return socket.emit('error_message', {
             event: 'send_message',
             message: 'content is required for text messages',
           });
         }
 
-        if (type === 'image' && !imageUrl) {
+        if (type === "image" && !imageUrl) {
           return socket.emit('error_message', {
             event: 'send_message',
             message: 'imageUrl is required for image messages',
@@ -297,7 +304,7 @@ export const registerChatEvents = (io) => {
           senderId,
           content,
           type,
-          imageUrl: type === 'image' ? imageUrl : null,
+          imageUrl: type === "image" ? imageUrl : null,
           isSeen: false,
         });
 
@@ -321,6 +328,7 @@ export const registerChatEvents = (io) => {
         // ✅ IMPROVED NOTIFICATION LOGIC
         // ========================================
         if (room) {
+
           console.log('🚩 [socket] ENTER NOTIFY BLOCK for room', roomCode);
           console.log(
             '👥 [socket] Room participants:',
@@ -344,13 +352,19 @@ export const registerChatEvents = (io) => {
 
             const socketsCount = recipientSockets ? recipientSockets.size : 0;
 
-            console.log(`🧪 [socket notify] recipient ${recipientId} socketsCount =`, socketsCount);
+            console.log(
+              `🧪 [socket notify] recipient ${recipientId} socketsCount =`,
+              socketsCount,
+            );
 
             // CASE 1: OFFLINE → MOCK PUSH + EMAIL
             if (!recipientSockets || socketsCount === 0) {
-              console.log(`🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`);
+              console.log(
+                `🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
+              );
 
-              const preview80 = content.length > 80 ? content.slice(0, 77) + '...' : content;
+              const preview80 =
+                content.length > 80 ? content.slice(0, 77) + '...' : content;
 
               await sendPushNotification({
                 recipientId,
@@ -383,15 +397,22 @@ export const registerChatEvents = (io) => {
             let isViewingInAnyTab = false;
 
             for (const sid of recipientSockets) {
-              if (activeRooms.has(sid) && activeRooms.get(sid).has(roomCode)) {
+              if (
+                activeRooms.has(sid) &&
+                activeRooms.get(sid).has(roomCode)
+              ) {
                 isViewingInAnyTab = true;
                 break;
               }
             }
 
-            console.log(`🧪 [socket notify] isViewing for ${recipientId} =`, isViewingInAnyTab);
+            console.log(
+              `🧪 [socket notify] isViewing for ${recipientId} =`,
+              isViewingInAnyTab,
+            );
 
             if (isViewingInAnyTab) {
+
               console.log(
                 `👁️ [socket] User ${recipientId} đang xem room ${roomCode} → không gửi notification`,
               );
@@ -408,13 +429,16 @@ export const registerChatEvents = (io) => {
                 name: message.senderId.name,
                 role: message.senderId.role,
               },
-              preview: content.length > 50 ? content.slice(0, 47) + '...' : content,
+              preview:
+                content.length > 50 ? content.slice(0, 47) + '...' : content,
               timestamp: message.createdAt,
             });
 
             console.log(
+
               `🔔 [socket] In-app notification sent to user ${recipientId} (${socketsCount} tab(s))`,
             );
+
           }
         }
 
@@ -588,10 +612,10 @@ export const registerChatEvents = (io) => {
         const user = socket.user;
         const userId = user?.userId;
         if (!userId) {
-          console.error('❌ userId is missing in socket.user:', socket.user);
-          return socket.emit('error_message', { message: 'Invalid user session' });
+          console.error("❌ userId is missing in socket.user:", socket.user);
+          return socket.emit("error_message", { message: "Invalid user session" });
         }
-        console.log(user);
+        console.log(user)
         const { roomCode, messageIds } = data;
 
         if (!roomCode || !messageIds || !Array.isArray(messageIds)) {
