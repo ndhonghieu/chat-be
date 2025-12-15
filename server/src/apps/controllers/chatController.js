@@ -13,6 +13,7 @@ export const createRoom = async (req, res) => {
     const { participants = [] } = req.body || {};
     const { user } = req;
     const { role, userId } = user;
+    let invitedUsers = [];
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
@@ -27,7 +28,7 @@ export const createRoom = async (req, res) => {
     // 🔍 DEBUG USER / STAFF (THÊM MỚI)
     // ==========================
     const totalUsers = await User.countDocuments({});
-    const staffOnly = await User.find({ role: 'staff' });
+    const staffOnly = await User.find({ role: 'Staff' });
 
     console.log('👤 Total users in THIS DB =', totalUsers);
     console.log(
@@ -44,7 +45,7 @@ export const createRoom = async (req, res) => {
     let message = '';
 
     const availableStaff = await User.find({
-      role: 'staff',
+      role: 'Staff',
       status: 'available',
       workday: { $gte: startOfDay, $lte: endOfDay },
     });
@@ -66,7 +67,7 @@ export const createRoom = async (req, res) => {
       '👔 assignedStaff =',
       assignedStaff
         ? {
-          id: assignedStaff._id.toString(),
+          id: assignedStaff._id,
           username: assignedStaff.username,
           status: assignedStaff.status,
         }
@@ -74,7 +75,7 @@ export const createRoom = async (req, res) => {
     );
 
     switch (role) {
-      case 'tenant':
+      case 'User':
         newParticipants.push({
           userId: user.userId,
           name: user.name,
@@ -85,23 +86,23 @@ export const createRoom = async (req, res) => {
           newParticipants.push({
             userId: assignedStaff._id,
             name: assignedStaff.name,
-            role: 'staff',
+            role: 'Staff',
           });
           message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
         } else {
           message = 'Room created, waiting for available staff';
         }
         break;
-      case 'staff':
-        const invitedUsers = await User.find({
+      case 'Staff':
+        invitedUsers = await User.find({
           _id: { $in: participants },
-          role: { $in: ['tenant', 'host'] },
+          role: { $in: ['User', 'Host', 'Manager'] },
         });
 
         if (invitedUsers.length === 0) {
           return res.status(400).json({
             success: false,
-            message: 'No valid tenant or host to add to the room',
+            message: 'No valid user to add to the room',
           });
         }
 
@@ -116,18 +117,54 @@ export const createRoom = async (req, res) => {
         newParticipants.push(user);
         message = `Room created with ${invitedUsers.length} participant(s) added.`;
         break;
-      case 'host':
+      case 'Host':
         newParticipants.push(user);
-        if (assignedStaff) {
-          newParticipants.push({
-            userId: assignedStaff._id,
-            name: assignedStaff.name,
-            role: 'staff',
+        invitedUsers = await User.find({
+          _id: { $in: participants },
+          role: { $in: ['User', 'Staff', 'Manager'] },
+        });
+
+        if (invitedUsers.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'No valid user to add to the room',
           });
-          message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
-        } else {
-          message = 'Room created, waiting for available staff';
         }
+
+        invitedUsers.forEach((u) => {
+          newParticipants.push({
+            userId: u._id,
+            name: u.name,
+            role: u.role,
+          });
+        });
+
+        newParticipants.push(user);
+        message = `Room created with ${invitedUsers.length} participant(s) added.`;
+        break;
+      case 'Manager':
+        invitedUsers = await User.find({
+          _id: { $in: participants },
+          role: { $in: ['User', 'Host', 'Staff'] },
+        });
+
+        if (invitedUsers.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'No valid user to add to the room',
+          });
+        }
+
+        invitedUsers.forEach((u) => {
+          newParticipants.push({
+            userId: u._id,
+            name: u.name,
+            role: u.role,
+          });
+        });
+
+        newParticipants.push(user);
+        message = `Room created with ${invitedUsers.length} participant(s) added.`;
         break;
       default:
         return res
@@ -157,7 +194,7 @@ export const createRoom = async (req, res) => {
       status: assignedStaff ? 'active' : 'waiting',
     });
 
-    const SYSTEM_USER_ID = new mongoose.Types.ObjectId('000000000000000000000000');
+    const SYSTEM_USER_ID = '000000000000000000000000';
 
     if (assignedStaff) {
       await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
@@ -267,10 +304,10 @@ export const getRoomInfo = async (req, res) => {
 
     // ✅ Xử lý participants với null check
     const participantsData = room.participants
-      .filter((p) => p.userId && p.userId._id) // Lọc bỏ participant không hợp lệ
+      // .filter((p) => p.userId && p.userId._id) // Lọc bỏ participant không hợp lệ
       .map((p) => ({
-        userId: p.userId._id,
-        name: p.userId.name,
+        userId: p.userId,
+        name: p.name,
         role: p.role,
         avatar: p.userId.avatar || null,
       }));
@@ -314,49 +351,58 @@ export const getUserConversations = async (req, res) => {
     const currentUserId = user.userId || user._id;
 
     // ✅ FIX: Validate và convert userId properly
-    let targetUserId;
+    // let targetUserId;
 
-    if (req.params.userId) {
-      // Route: /api/chat/conversations/:userId
-      try {
-        targetUserId = new mongoose.Types.ObjectId(req.params.userId);
-      } catch (error) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid userId format',
-        });
-      }
-    } else {
-      // Route: /api/chat/rooms (lấy từ req.user)
-      targetUserId = mongoose.Types.ObjectId.isValid(currentUserId)
-        ? new mongoose.Types.ObjectId(currentUserId)
-        : currentUserId;
-    }
+    // if (req.params.userId) {
+    //   // Route: /api/chat/conversations/:userId
+    //   try {
+    //     targetUserId = new mongoose.Types.ObjectId(req.params.userId);
+    //   } catch (error) {
+    //     return res.status(400).json({
+    //       success: false,
+    //       message: 'Invalid userId format',
+    //     });
+    //   }
+    // } else {
+    //   // Route: /api/chat/rooms (lấy từ req.user)
+    //   targetUserId = mongoose.Types.ObjectId.isValid(currentUserId)
+    //     ? new mongoose.Types.ObjectId(currentUserId)
+    //     : currentUserId;
+    // }
 
-    // Authorization check
-    const currentUserIdStr = currentUserId.toString
-      ? currentUserId.toString()
-      : String(currentUserId);
-    const targetUserIdStr = targetUserId.toString ? targetUserId.toString() : String(targetUserId);
+    // // Authorization check
+    // const currentUserIdStr = currentUserId.toString
+    //   ? currentUserId.toString()
+    //   : String(currentUserId);
+    // const targetUserIdStr = targetUserId.toString ? targetUserId.toString() : String(targetUserId);
 
-    if (targetUserIdStr !== currentUserIdStr) {
-      // Chỉ host/staff mới được xem conversations của người khác
-      if (!['host', 'staff'].includes(user.role)) {
-        return res.status(403).json({
-          success: false,
-          message: 'You do not have permission to view these conversations',
-        });
-      }
+    // if (targetUserIdStr !== currentUserIdStr) {
+    //   // Chỉ host/staff mới được xem conversations của người khác
+    //   if (!['Host', 'Staff'].includes(user.role)) {
+    //     return res.status(403).json({
+    //       success: false,
+    //       message: 'You do not have permission to view these conversations',
+    //     });
+    //   }
+    // }
+
+    const targetUserId = req.params.userId || user.userId;
+
+    if (targetUserId !== user.userId && !['Host', 'Staff'].includes(user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have permission to view these conversations',
+      });
     }
 
     const role = user.role;
 
     // ✅ FIX: Use targetUserId consistently
-    const userObjectId = mongoose.Types.ObjectId.isValid(targetUserId)
-      ? targetUserId
-      : new mongoose.Types.ObjectId(targetUserId);
+    // const userObjectId = mongoose.Types.ObjectId.isValid(targetUserId)
+    //   ? targetUserId
+    //   : new mongoose.Types.ObjectId(targetUserId);
 
-    if (!role || !['host', 'staff', 'tenant'].includes(role)) {
+    if (!role || !['Host', 'Staff', 'User', 'Manager'].includes(role)) {
       return res.status(403).json({
         success: false,
         message: 'Invalid user role',
@@ -364,14 +410,19 @@ export const getUserConversations = async (req, res) => {
     }
 
     // Query logic dựa trên role
-    let query;
-    if (role === 'host') {
-      query = {}; // Host xem tất cả rooms
-    } else {
-      query = {
-        'participants.userId': userObjectId,
-      };
-    }
+    // let query;
+    // if (role === 'Host') {
+    //   query = {}; // Host xem tất cả rooms
+    // } else {
+    //   query = {
+    //     'participants.userId': userObjectId,
+    //   };
+    // }
+
+    const query =
+      user.role === 'Host'
+        ? {}
+        : { 'participants.userId': targetUserId };
 
     const rooms = await Room.find(query)
       .sort({ updatedAt: -1 });
@@ -389,8 +440,8 @@ export const getUserConversations = async (req, res) => {
         // ✅ unseenCount: Đếm tin nhắn chưa đọc
         const unseenCount = await Message.countDocuments({
           roomCode: room.roomCode,
-          senderId: { $ne: userObjectId },
-          'seenBy.userId': { $ne: userObjectId },
+          senderId: { $ne: targetUserId },
+          'seenBy.userId': { $ne: targetUserId },
         });
 
         // Tìm guest participant trong room
@@ -403,7 +454,7 @@ export const getUserConversations = async (req, res) => {
           roomCode: room.roomCode,
         })
           .sort({ createdAt: -1 })
-          .populate('senderId', 'name role avatar')
+          .populate('senderId', 'username role avatar')
           .lean();
 
         // Format lastMessage response
@@ -419,21 +470,21 @@ export const getUserConversations = async (req, res) => {
             sender: lastMessage.senderId
               ? {
                 userId: lastMessage.senderId._id,
-                name: lastMessage.senderId.name,
+                username: lastMessage.senderId.name,
                 role: lastMessage.senderId.role,
                 avatar: lastMessage.senderId.avatar || null,
               }
               : guestParticipant
                 ? {
                   userId: guestParticipant.userId,
-                  name: guestParticipant.name,
-                  role: guestParticipant.role || 'tenant',
+                  username: guestParticipant.name,
+                  role: guestParticipant.role || 'User',
                   avatar: guestParticipant.avatar || null,
                 }
                 : {
                   username: 'System',
-                  name: 'System',
-                  role: 'system',
+                  username: 'System',
+                  role: 'System',
                 },
             timestamp: lastMessage.createdAt,
             isSeen: lastMessage.isSeen || false,
@@ -515,20 +566,12 @@ export const countUnseenAll = async (req, res) => {
     }
 
     // Nếu requester không phải host/staff thì chỉ cho phép xem chính họ
-    if (tokenUserId.toString() !== paramUserId.toString() && !['host', 'staff'].includes(requesterRole)) {
+    if (tokenUserId !== paramUserId && !['host', 'staff'].includes(requesterRole)) {
       return res.status(403).json({ success: false, message: 'Forbidden: token user mismatch' });
     }
 
-    // Convert to ObjectId
-    let userObjectId;
-    try {
-      userObjectId = new mongoose.Types.ObjectId(paramUserId);
-    } catch (err) {
-      return res.status(400).json({ success: false, message: 'Invalid userId format' });
-    }
-
     // Lấy tất cả roomCodes mà user tham gia
-    const rooms = await Room.find({ 'participants.userId': userObjectId }, { roomCode: 1 }).lean();
+    const rooms = await Room.find({ 'participants.userId': paramUserId }, { roomCode: 1 }).lean();
     const roomCodes = rooms.map((r) => r.roomCode).filter(Boolean);
 
     if (!roomCodes || roomCodes.length === 0) {
@@ -538,8 +581,8 @@ export const countUnseenAll = async (req, res) => {
     // Đếm messages chưa seen: sender != user && seenBy.userId không chứa user
     const totalUnseen = await Message.countDocuments({
       roomCode: { $in: roomCodes },
-      senderId: { $ne: userObjectId },
-      'seenBy.userId': { $ne: userObjectId },
+      senderId: { $ne: paramUserId },
+      'seenBy.userId': { $ne: paramUserId },
     });
 
     return res.status(200).json({ success: true, totalUnseen });

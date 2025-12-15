@@ -9,46 +9,10 @@ import bcrypt from 'bcryptjs';
 
 const seedUsers = [
     {
-        name: 'Tenant User',
-        role: 'tenant',
-    },
-    {
-        name: 'Staff A',
-        role: 'staff',
-        status: 'available',
-        workday: [
-            new Date('2025-12-01'),
-            new Date('2025-12-02'),
-            new Date('2025-12-08')
-        ]
-    },
-    {
-        name: 'Staff B',
-        role: 'staff',
-        status: 'busy',
-        workday: [
-            new Date('2025-12-02'),
-            new Date('2025-12-08')
-        ]
-    },
-    {
-        name: 'Staff C',
-        role: 'staff',
-        status: 'available',
-        workday: [
-            new Date('2025-12-03'),
-            new Date('2025-12-08')
-        ]
-    },
-    {
-        name: 'Host User',
-        role: 'host',
-    },
-    {
         _id: new mongoose.Types.ObjectId('000000000000000000000000'),
         username: 'system',
         name: 'System',
-        role: 'system',
+        role: 'System',
     },
 ];
 

@@ -3,6 +3,7 @@ import { User } from '../models/User.js';
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import mongoose from 'mongoose';
+import { checkRoomAccess } from '../lib/roomAccess.js';
 
 /**
  * GET /api/chat/room/:roomId/messages
@@ -30,14 +31,17 @@ export const getMessagesByRoomId = async (req, res) => {
 
     const userId = user.userId || user._id;
     const isParticipant = room.participants.some(
-      (p) => p?.userId?.toString() === userId?.toString(),
+      (p) => p.userId === userId,
     );
 
     if (!isParticipant) {
-      return res.status(403).json({
-        success: false,
-        message: 'You do not have access to this room',
-      });
+      const { allowed } = checkRoomAccess(roomId, user);
+      if (!allowed) {
+        return res.status(403).json({
+          success: false,
+          message: 'You do not have access to this room',
+        });
+      }
     }
 
     const page = parseInt(req.query.page) || 1;
@@ -59,12 +63,12 @@ export const getMessagesByRoomId = async (req, res) => {
     const guestParticipant = room.participants.find((p) => p.isGuest === true);
 
     const messagesData = messages.map((msg) => {
-      if (msg.senderId === null) {
+      if (msg.senderId === null && guestParticipant) {
         return {
           ...msg,
           senderId: {
             _id: guestParticipant.userId,
-            name: guestParticipant.name,
+            username: guestParticipant.username,
             role: guestParticipant.role,
           },
         };
@@ -152,7 +156,7 @@ export const createMessage = async (req, res) => {
     }
 
     // CHECK USER IN ROOM
-    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
+    const isParticipant = room.participants.some((p) => p.userId === userId);
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -188,7 +192,7 @@ export const createMessage = async (req, res) => {
     if (message.senderId && message.senderId._id) {
       senderData = {
         userId: message.senderId._id,
-        name: message.senderId.name,
+        username: message.senderId.username,
         role: message.senderId.role,
       };
     } else {
@@ -196,7 +200,7 @@ export const createMessage = async (req, res) => {
       console.warn('⚠️ Sender not found in database, using fallback data');
       senderData = {
         userId: userId,
-        name: user.name || 'Unknown User',
+        username: user.username || 'Unknown User',
         role: user.role || 'tenant',
       };
     }
@@ -276,7 +280,7 @@ export const createMessage = async (req, res) => {
             messageId: message._id.toString(),
             sender: {
               userId: senderData.userId.toString(),
-              name: senderData.name,
+              username: senderData.username,
               role: senderData.role,
             },
             preview: content.length > 50 ? content.slice(0, 47) + '...' : content,
@@ -319,7 +323,6 @@ export const markMessagesAsSeen = async (req, res) => {
     const { messageIds } = req.body;
     const user = req.user;
     const userId = user.userId || user._id;
-    const userObjectId = new mongoose.Types.ObjectId(userId);
 
     if (!roomId || !messageIds || !Array.isArray(messageIds)) {
       return res.status(400).json({
@@ -336,7 +339,7 @@ export const markMessagesAsSeen = async (req, res) => {
       });
     }
 
-    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
+    const isParticipant = room.participants.some((p) => p.userId === userId);
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -350,12 +353,12 @@ export const markMessagesAsSeen = async (req, res) => {
       {
         _id: { $in: messageIds },
         roomCode: roomId,
-        senderId: { $ne: userObjectId },
+        senderId: { $ne: userId },
       },
       {
         $addToSet: {
           seenBy: {
-            userId: userObjectId,
+            userId: userId,
             seenAt: new Date(),
           },
         },
@@ -387,7 +390,7 @@ export const markMessagesAsSeen = async (req, res) => {
       await Message.updateMany({ _id: { $in: fullySeenMessageIds } }, { isSeen: true });
     }
 
-    console.log(`✔✔ ${result.modifiedCount} messages marked as seen by ${user.name || userId}`);
+    console.log(`✔✔ ${result.modifiedCount} messages marked as seen by ${user.username || userId}`);
 
     return res.status(200).json({
       success: true,
@@ -398,7 +401,7 @@ export const markMessagesAsSeen = async (req, res) => {
         fullySeenMessageIds,
         seenBy: {
           userId,
-          name: user.name,
+          username: user.username,
           seenAt: new Date(),
         },
       },
@@ -418,7 +421,6 @@ export const getUnreadCount = async (req, res) => {
     const { roomId } = req.params;
     const user = req.user;
     const userId = user.userId || user._id;
-    const userObjectId = new mongoose.Types.ObjectId(userId);
 
     const room = await Room.findOne({ roomCode: roomId });
     if (!room) {
@@ -428,7 +430,7 @@ export const getUnreadCount = async (req, res) => {
       });
     }
 
-    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
+    const isParticipant = room.participants.some((p) => p.userId === userId);
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -440,17 +442,17 @@ export const getUnreadCount = async (req, res) => {
     // ✅ Count dựa vào seenBy
     const unreadCount = await Message.countDocuments({
       roomCode: roomId,
-      senderId: { $ne: userObjectId },
-      'seenBy.userId': { $ne: userObjectId },
+      senderId: { $ne: userId },
+      'seenBy.userId': { $ne: userId },
     });
 
     const lastUnreadMessage = await Message.findOne({
       roomCode: roomId,
-      senderId: { $ne: userObjectId },
-      'seenBy.userId': { $ne: userObjectId },
+      senderId: { $ne: userId },
+      'seenBy.userId': { $ne: userId },
     })
       .sort({ createdAt: -1 })
-      .populate('senderId', 'name role')
+      .populate('senderId', 'username role')
       .lean();
 
     return res.status(200).json({
@@ -460,17 +462,17 @@ export const getUnreadCount = async (req, res) => {
         unreadCount,
         lastUnreadMessage: lastUnreadMessage
           ? {
-              messageId: lastUnreadMessage._id,
-              content:
-                lastUnreadMessage.content.substring(0, 50) +
-                (lastUnreadMessage.content.length > 50 ? '...' : ''),
-              sender: {
-                userId: lastUnreadMessage.senderId._id,
-                name: lastUnreadMessage.senderId.name,
-                role: lastUnreadMessage.senderId.role,
-              },
-              timestamp: lastUnreadMessage.createdAt,
-            }
+            messageId: lastUnreadMessage._id,
+            content:
+              lastUnreadMessage.content.substring(0, 50) +
+              (lastUnreadMessage.content.length > 50 ? '...' : ''),
+            sender: {
+              userId: lastUnreadMessage.senderId._id,
+              username: lastUnreadMessage.senderId.username,
+              role: lastUnreadMessage.senderId.role,
+            },
+            timestamp: lastUnreadMessage.createdAt,
+          }
           : null,
       },
     });
@@ -489,7 +491,6 @@ export const markRead = async (req, res) => {
     const { roomId } = req.params;
     const user = req.user;
     const userId = user.userId || user._id;
-    const userObjectId = new mongoose.Types.ObjectId(userId);
 
     if (!roomId) {
       return res.status(400).json({
@@ -508,7 +509,7 @@ export const markRead = async (req, res) => {
     }
 
     // Kiểm tra user trong room
-    const isParticipant = room.participants.some((p) => p.userId.toString() === userId.toString());
+    const isParticipant = room.participants.some((p) => p.userId === userId);
 
     if (!isParticipant) {
       return res.status(403).json({
@@ -520,8 +521,8 @@ export const markRead = async (req, res) => {
     // Lấy message chưa được user này seen
     const messagesToSee = await Message.find({
       roomCode: roomId,
-      senderId: { $ne: userObjectId },
-      'seenBy.userId': { $ne: userObjectId },
+      senderId: { $ne: userId },
+      'seenBy.userId': { $ne: userId },
     }).select('_id senderId seenBy');
 
     if (messagesToSee.length === 0) {
@@ -547,7 +548,7 @@ export const markRead = async (req, res) => {
       {
         $addToSet: {
           seenBy: {
-            userId: userObjectId,
+            userId: userId,
             seenAt: new Date(),
           },
         },
@@ -588,7 +589,7 @@ export const markRead = async (req, res) => {
         fullySeenMessageIds,
         seenBy: {
           userId,
-          name: user.name,
+          username: user.username,
           seenAt: new Date(),
         },
       },
@@ -656,10 +657,10 @@ export const getMessageEditHistory = async (req, res) => {
       editedAt: h.editedAt,
       editedBy: h.editedBy
         ? {
-            userId: h.editedBy._id,
-            name: h.editedBy.name,
-            role: h.editedBy.role,
-          }
+          userId: h.editedBy._id,
+          username: h.editedBy.username,
+          role: h.editedBy.role,
+        }
         : null,
     }));
 
@@ -668,7 +669,7 @@ export const getMessageEditHistory = async (req, res) => {
       editedAt: message.editedAt || message.createdAt,
       editedBy: {
         userId: message.senderId._id,
-        name: message.senderId.name,
+        username: message.senderId.username,
         role: message.senderId.role,
       },
       isCurrent: true,

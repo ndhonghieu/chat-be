@@ -31,12 +31,11 @@ export const socketAuthMiddleware = (socket, next) => {
 
     // Verify token
     const decoded = verifyAccessToken(token);
-
     // Lưu thông tin user vào socket để sử dụng sau này
     socket.user = {
-      userId: decoded.userId,
-      name: decoded.name,
-      role: decoded.role || 'tenant',
+      userId: decoded.sub,
+      username: decoded.userName,
+      role: decoded.roles || 'User',
       isGuest: decoded.isGuest || 'false',
     };
 
@@ -80,8 +79,8 @@ export const reAuthMiddleware = (socket, handler) => {
       // Cập nhật lại user info (nếu cần)
       socket.user = {
         userId: decoded.userId,
-        name: decoded.name,
-        role: decoded.role || 'tenant',
+        username: decoded.userName,
+        role: decoded.roles || 'User',
         isGuest: decoded.isGuest || 'false',
       };
 

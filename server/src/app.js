@@ -10,7 +10,7 @@ const app = express();
 // CORS configuration
 app.use(
   cors({
-    origin: [process.env.CLIENT_URL, 'http://localhost:3000', 'null'],
+    origin: [process.env.CLIENT_URL, 'http://localhost:3001', 'http://localhost:3000', 'null'],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization'],

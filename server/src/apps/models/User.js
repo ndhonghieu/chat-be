@@ -1,12 +1,20 @@
 // src/apps/models/User.js
 import mongoose from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
 
 const userSchema = new mongoose.Schema(
   {
-    name: {
+    _id: {
+      type: String,
+      default: uuidv4,
+    },
+    username: {
       type: String,
       required: true,
       trim: true,
+    },
+    name: {
+      type: String,
     },
 
     workday: {
@@ -16,7 +24,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ["busy", "available"],
       default: function () {
-        if (this && this.role === "staff") {
+        if (this && this.role === "Staff") {
           return "available";
         }
         return undefined;
@@ -25,8 +33,8 @@ const userSchema = new mongoose.Schema(
     // ROLE - QUAN TRỌNG cho JWT & Socket Auth
     role: {
       type: String,
-      enum: ['tenant', 'staff', 'host', 'system'],
-      default: 'tenant',
+      enum: ['User', 'Manager', 'Staff', 'Host', 'System'],
+      default: 'User',
       required: true,
       index: true, //
     },
@@ -48,6 +56,7 @@ const userSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    _id: false,
   },
 );
 

@@ -8,7 +8,7 @@ const messageSchema = new mongoose.Schema(
       index: true,
     },
     senderId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: String,
       ref: 'User',
       required: true,
       index: true,
@@ -36,7 +36,7 @@ const messageSchema = new mongoose.Schema(
     seenBy: [
       {
         userId: {
-          type: mongoose.Schema.Types.ObjectId,
+          type: String,
           ref: 'User',
         },
         seenAt: {
@@ -68,7 +68,7 @@ const messageSchema = new mongoose.Schema(
           default: Date.now,
         },
         editedBy: {
-          type: mongoose.Schema.Types.ObjectId,
+          type: String,
           ref: 'User',
         },
       },

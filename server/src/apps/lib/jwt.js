@@ -1,9 +1,9 @@
 // src/lib/jwt.js
 import jwt from 'jsonwebtoken';
 
-const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET || 'a-string-secret-at-least-256-bits-long';
-const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || 'a-refresh-string-secret-at-least-256-bits-long';
-const ACCESS_TOKEN_EXPIRE = process.env.ACCESS_TOKEN_EXPIRE || '1d';
+const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET || 'A_VERY_LONG_AND_COMPLEX_SECRET_KEY_OF_AT_LEAST_32_CHARACTERS';
+const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || 'A_VERY_LONG_AND_COMPLEX_SECRET_KEY_OF_AT_LEAST_32_CHARACTERS';
+const ACCESS_TOKEN_EXPIRE = process.env.ACCESS_TOKEN_EXPIRE || '1h';
 const REFRESH_TOKEN_EXPIRE = process.env.REFRESH_TOKEN_EXPIRE || '7d';
 
 export const generateAccessToken = (payload) => {

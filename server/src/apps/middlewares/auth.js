@@ -1,5 +1,6 @@
 // src/apps/middlewares/auth.js
 import { verifyAccessToken } from '../lib/jwt.js';
+import mongoose from 'mongoose';
 
 export const authenticate = (req, res, next) => {
   try {
@@ -20,13 +21,14 @@ export const authenticate = (req, res, next) => {
 
     // Attach user info to request
     req.user = {
-      userId: decoded.userId,
-      _id: decoded.userId, // ← THÊM: Alias cho _id
-      name: decoded.name,
-      role: decoded.role || 'tenant', // ← THÊM: Default role
-      isGuest: decoded.isGuest,
+      userId: decoded.sub,
+      _id: decoded.sub, // ← THÊM: Alias cho _id
+      name: decoded.userName,
+      role: decoded.roles || 'User', // ← THÊM: Default role
+      isGuest: false,
     };
-    if (req.user.role === 'staff') {
+
+    if (req.user.role === 'Staff') {
       req.user.workday = decoded.workday; // array Date[]
     }
 
