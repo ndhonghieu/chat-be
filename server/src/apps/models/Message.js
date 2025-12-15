@@ -8,16 +8,16 @@ const messageSchema = new mongoose.Schema(
       index: true,
     },
     senderId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: String,
       ref: 'User',
       required: true,
       index: true,
     },
     content: {
       type: String,
-      default: '',
+      default: "",
       required: function () {
-        return this.type === 'text';
+        return this.type === "text";
       },
     },
     type: {
@@ -36,7 +36,7 @@ const messageSchema = new mongoose.Schema(
     seenBy: [
       {
         userId: {
-          type: mongoose.Schema.Types.ObjectId,
+          type: String,
           ref: 'User',
         },
         seenAt: {
@@ -68,7 +68,7 @@ const messageSchema = new mongoose.Schema(
           default: Date.now,
         },
         editedBy: {
-          type: mongoose.Schema.Types.ObjectId,
+          type: String,
           ref: 'User',
         },
       },
@@ -109,28 +109,6 @@ messageSchema.methods.getSeenByUsers = function () {
     userId: s.userId,
     seenAt: s.seenAt,
   }));
-};
-
-messageSchema.methods.softDelete = function () {
-  this.isDeleted = true;
-  this.deletedAt = new Date();
-  return this;
-};
-
-messageSchema.methods.editContent = function (newContent, editorUserId) {
-  // Lưu nội dung cũ vào history
-  this.editHistory.push({
-    content: this.content,
-    editedAt: this.editedAt || this.createdAt,
-    editedBy: editorUserId,
-  });
-
-  // Cập nhật nội dung mới
-  this.content = newContent;
-  this.isEdited = true;
-  this.editedAt = new Date();
-
-  return this;
 };
 
 export const Message = mongoose.model('Message', messageSchema);

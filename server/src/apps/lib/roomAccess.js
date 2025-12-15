@@ -14,18 +14,18 @@ export const checkRoomAccess = async (roomCode, user) => {
       (p) => p.userId.toString() === userId.toString()
     );
 
-    if (room.participants.length >= 3 && !participant) {
-      return { allowed: false, reason: "Room is full (max 3 participants)" };
+    if (room.participants.length >= 4 && !participant) {
+      return { allowed: false, reason: "Room is full (max 4 participants)" };
     }
 
     if (!role || !userId) {
       return { allowed: false, reason: "Invalid user information" };
     }
 
-    if (role === "tenant") {
+    if (role === "User") {
       // tìm participant là tenant
       const tenantParticipant = room.participants.find(
-        (p) => p.userId.toString() === userId.toString() && p.role === "tenant"
+        (p) => p.userId === userId && p.role === "User"
       );
 
       // không tìm thấy tenant
@@ -40,10 +40,10 @@ export const checkRoomAccess = async (roomCode, user) => {
       return { allowed: true };
     }
 
-    if (role === "staff") {
-      const staffInRoom = room.participants.find((p) => p.role === "staff");
+    if (role === "Staff") {
+      const staffInRoom = room.participants.find((p) => p.role === "Staff");
       const isSameStaff = room.participants.some(
-        (p) => p.userId === userId && p.role === "staff"
+        (p) => p.userId === userId && p.role === "Staff"
       );
       // chưa có staff hoặc staff trùng userId -> cho phép truy cập
       if (!staffInRoom || isSameStaff) {
@@ -53,11 +53,28 @@ export const checkRoomAccess = async (roomCode, user) => {
       return { allowed: false, reason: "Room already has another staff" };
     }
 
-    if (role === "host") {
-      if (room.participants.some(p => p.userId === userId && p.role === "host")) {
+    if (role === "Host") {
+      const hostInRoom = room.participants.find((p) => p.role === "Host");
+      const isSameHost = room.participants.some(
+        (p) => p.userId === userId && p.role === "Host"
+      );
+      // chưa có host hoặc host trùng userId -> cho phép truy cập
+      if (!hostInRoom || isSameHost) {
         return { allowed: true };
       }
     }
+
+    if (role === "Manager") {
+      const managerInRoom = room.participants.find((p) => p.role === "Manager");
+      const isSameManager = room.participants.some(
+        (p) => p.userId === userId && p.role === "Manager"
+      );
+      // chưa có manager hoặc manager trùng userId -> cho phép truy cập
+      if (!managerInRoom || isSameManager) {
+        return { allowed: true };
+      }
+    }
+
     return { allowed: false, reason: "Invalid role" };
   } catch (err) {
     console.error("Error checking room access:", err.message);

@@ -2,6 +2,7 @@
 import { verifyRefreshToken, generateTokens, generateGuestToken } from '../lib/jwt.js';
 import { User } from '../models/User.js'; // ✅ THÊM: Import User model
 import mongoose from 'mongoose';
+import { v4 as uuidv4 } from 'uuid';
 
 export const loginController = async (req, res) => {
   try {
@@ -187,11 +188,11 @@ export const logoutController = async (req, res) => {
 
 export const createGuestToken = async (req, res) => {
   try {
-    const guestId = new mongoose.Types.ObjectId();
+    const guestId = uuidv4();
     const payload = {
       userId: guestId.toString(),
-      name: `guest_${guestId.toString().slice(-6)}`,
-      role: 'tenant',
+      username: `guest_${guestId.toString().slice(-6)}`,
+      role: 'User',
       isGuest: true,
     };
 

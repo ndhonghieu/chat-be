@@ -5,16 +5,16 @@ const roomSchema = new mongoose.Schema({
   participants: [
     {
       userId: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: String,
         ref: 'User',
-        required: true
+        required: true,
       },
-      name: {
+      username: {
         type: String
       },
       role: {
         type: String,
-        enum: ["tenant", "staff", "host"],
+        enum: ['User', 'Manager', 'Staff', 'Host', 'System'],
         required: true
       },
       isGuest: {
@@ -28,9 +28,9 @@ const roomSchema = new mongoose.Schema({
     },
   ],
   createdBy: {
-    type: mongoose.Schema.Types.ObjectId,
+    type: String,
     ref: 'User',
-    required: true
+    required: true,
   },
   status: {
     type: String,

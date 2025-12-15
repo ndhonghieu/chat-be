@@ -1,7 +1,10 @@
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import { checkRoomAccess } from '../lib/roomAccess.js';
-import { sendPushNotification, sendEmailNotification } from '../lib/notificationService.mock.js';
+import {
+  sendPushNotification,
+  sendEmailNotification,
+} from '../lib/notificationService.mock.js';
 import { User } from '../models/User.js';
 // ========================================
 // GLOBAL TRACKING MAPS
@@ -41,7 +44,9 @@ export const registerChatEvents = (io) => {
       });
     }
 
-    console.log(`👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`);
+    console.log(
+      `👤 User ${socket.user.name} online with ${onlineUsers.get(userId).size} tab(s)`,
+    );
 
     // ========================================
     // JOIN ROOM EVENT
@@ -69,42 +74,16 @@ export const registerChatEvents = (io) => {
 
         const userRole = user.role;
         const isParticipant = room.participants.some(
-          (p) => p.userId.toString() === userId.toString(),
+          (p) => p.userId === userId,
         );
 
-        // Logic phân quyền theo role
-        if (userRole === 'host') {
-          if (!isParticipant) {
-            room.participants.push({ userId, role: 'host' });
-            await room.save();
-            console.log(`👑 Host ${user.name} auto-added to room ${roomCode}`);
-          }
-        } else if (userRole === 'staff') {
-          if (!isParticipant) {
-            const hasStaff = room.participants.some((p) => p.role === 'staff');
-            if (hasStaff) {
-              return socket.emit('error_message', {
-                event: 'join_room',
-                message: 'Room already has a staff member',
-              });
-            }
-            if (room.participants.length >= 3) {
-              return socket.emit('error_message', {
-                event: 'join_room',
-                message: 'Room is full (maximum 3 participants)',
-              });
-            }
-            room.participants.push({ userId, role: 'staff' });
-            await room.save();
-            console.log(`💼 Staff ${user.name} auto-added to room ${roomCode}`);
-          }
-        } else {
-          if (!isParticipant) {
-            return socket.emit('error_message', {
-              event: 'join_room',
-              message: 'You are not a participant of this room',
-            });
-          }
+        if (!isParticipant && access.allowed && room.participants.length < 4) {
+          room.participants.push({
+            userId,
+            username: user.username,
+            role: userRole,
+          });
+          await room.save();
         }
 
         // Join room
@@ -112,19 +91,19 @@ export const registerChatEvents = (io) => {
         await Room.updateOne(
           {
             roomCode,
-            'participants.userId': user.userId,
+            "participants.userId": user.userId
           },
           {
-            $set: { 'participants.$.isLeave': false },
-          },
-        );
+            $set: { "participants.$.isLeave": false }
+          }
+        )
 
         await User.updateOne(
           {
             _id: user.userId,
-            role: 'staff',
+            role: 'staff'
           },
-          { $set: { status: 'busy' } },
+          { $set: { status: "busy" } }
         );
 
         // ✅ TRACK ACTIVE ROOM PER SOCKET (not per user)
@@ -170,6 +149,8 @@ export const registerChatEvents = (io) => {
           });
           console.log(`👤 ${user.name} (${userRole}) joined room: ${roomCode}`);
         }
+
+
       } catch (error) {
         console.error('❌ Error joining room:', error);
         socket.emit('error_message', {
@@ -200,19 +181,19 @@ export const registerChatEvents = (io) => {
         await Room.updateOne(
           {
             roomCode: roomCode,
-            'participants.userId': userId,
+            "participants.userId": userId
           },
           {
-            $set: { 'participants.$.isLeave': true },
-          },
-        );
+            $set: { "participants.$.isLeave": true }
+          }
+        )
 
         await User.updateOne(
           {
             _id: userId,
-            role: 'staff',
+            role: 'staff'
           },
-          { $set: { status: 'available' } },
+          { $set: { status: "available" } }
         );
 
         console.log(`👁️ Socket ${socket.id} stopped viewing room ${roomCode}`);
@@ -258,10 +239,10 @@ export const registerChatEvents = (io) => {
           {
             $set: {
               status: 'closed',
-              'participants.$[].isLeave': true,
-            },
-          },
-        );
+              "participants.$[].isLeave": true,
+            }
+          }
+        )
 
         const user = socket.user;
         io.to(roomCode).emit('room_closed', {
@@ -289,14 +270,14 @@ export const registerChatEvents = (io) => {
           });
         }
 
-        if (type === 'text' && (!content || !content.trim())) {
+        if (type === "text" && (!content || !content.trim())) {
           return socket.emit('error_message', {
             event: 'send_message',
             message: 'content is required for text messages',
           });
         }
 
-        if (type === 'image' && !imageUrl) {
+        if (type === "image" && !imageUrl) {
           return socket.emit('error_message', {
             event: 'send_message',
             message: 'imageUrl is required for image messages',
@@ -305,7 +286,7 @@ export const registerChatEvents = (io) => {
 
         const room = await Room.findOne({ roomCode });
         const sender = await room.participants.find(
-          (p) => p.userId.toString() === senderId.toString(),
+          (p) => p.userId === senderId,
         );
 
         // Xác thực quyền truy cập phòng
@@ -323,7 +304,7 @@ export const registerChatEvents = (io) => {
           senderId,
           content,
           type,
-          imageUrl: type === 'image' ? imageUrl : null,
+          imageUrl: type === "image" ? imageUrl : null,
           isSeen: false,
         });
 
@@ -347,20 +328,21 @@ export const registerChatEvents = (io) => {
         // ✅ IMPROVED NOTIFICATION LOGIC
         // ========================================
         if (room) {
+
           console.log('🚩 [socket] ENTER NOTIFY BLOCK for room', roomCode);
           console.log(
             '👥 [socket] Room participants:',
             room.participants.map((p) => ({
-              userId: p.userId?.toString ? p.userId.toString() : p.userId,
+              userId: p.userId,
               role: p.role,
             })),
           );
 
           for (const participant of room.participants) {
-            const recipientId = participant.userId.toString();
+            const recipientId = participant.userId;
 
             // skip sender
-            if (recipientId === senderId.toString()) {
+            if (recipientId === senderId) {
               console.log('🧪 [socket notify] skip sender', recipientId);
               continue;
             }
@@ -370,13 +352,19 @@ export const registerChatEvents = (io) => {
 
             const socketsCount = recipientSockets ? recipientSockets.size : 0;
 
-            console.log(`🧪 [socket notify] recipient ${recipientId} socketsCount =`, socketsCount);
+            console.log(
+              `🧪 [socket notify] recipient ${recipientId} socketsCount =`,
+              socketsCount,
+            );
 
             // CASE 1: OFFLINE → MOCK PUSH + EMAIL
             if (!recipientSockets || socketsCount === 0) {
-              console.log(`🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`);
+              console.log(
+                `🔵 [socket] User ${recipientId} offline → trigger PUSH/EMAIL mock`,
+              );
 
-              const preview80 = content.length > 80 ? content.slice(0, 77) + '...' : content;
+              const preview80 =
+                content.length > 80 ? content.slice(0, 77) + '...' : content;
 
               await sendPushNotification({
                 recipientId,
@@ -409,15 +397,22 @@ export const registerChatEvents = (io) => {
             let isViewingInAnyTab = false;
 
             for (const sid of recipientSockets) {
-              if (activeRooms.has(sid) && activeRooms.get(sid).has(roomCode)) {
+              if (
+                activeRooms.has(sid) &&
+                activeRooms.get(sid).has(roomCode)
+              ) {
                 isViewingInAnyTab = true;
                 break;
               }
             }
 
-            console.log(`🧪 [socket notify] isViewing for ${recipientId} =`, isViewingInAnyTab);
+            console.log(
+              `🧪 [socket notify] isViewing for ${recipientId} =`,
+              isViewingInAnyTab,
+            );
 
             if (isViewingInAnyTab) {
+
               console.log(
                 `👁️ [socket] User ${recipientId} đang xem room ${roomCode} → không gửi notification`,
               );
@@ -430,17 +425,20 @@ export const registerChatEvents = (io) => {
               roomCode,
               messageId: message._id.toString(),
               sender: {
-                userId: message.senderId._id.toString(),
+                userId: message.senderId._id,
                 name: message.senderId.name,
                 role: message.senderId.role,
               },
-              preview: content.length > 50 ? content.slice(0, 47) + '...' : content,
+              preview:
+                content.length > 50 ? content.slice(0, 47) + '...' : content,
               timestamp: message.createdAt,
             });
 
             console.log(
+
               `🔔 [socket] In-app notification sent to user ${recipientId} (${socketsCount} tab(s))`,
             );
+
           }
         }
 
@@ -489,7 +487,7 @@ export const registerChatEvents = (io) => {
         }
 
         // Xác thực quyền sở hữu
-        if (message.senderId.toString() !== socket.user.userId.toString()) {
+        if (message.senderId !== socket.user.userId) {
           return socket.emit('error', {
             event: 'edit_message',
             message: 'You can only edit your own messages',
@@ -527,7 +525,7 @@ export const registerChatEvents = (io) => {
           type: message.type,
           imageUrl: message.imageUrl,
           sender: {
-            userId: message.senderId._id.toString(),
+            userId: message.senderId._id,
             name: message.senderId.name,
             role: message.senderId.role,
           },
@@ -580,10 +578,10 @@ export const registerChatEvents = (io) => {
           editedAt: h.editedAt,
           editedBy: h.editedBy
             ? {
-                userId: h.editedBy._id,
-                name: h.editedBy.name,
-                role: h.editedBy.role,
-              }
+              userId: h.editedBy._id,
+              name: h.editedBy.name,
+              role: h.editedBy.role,
+            }
             : null,
         }));
 
@@ -614,10 +612,10 @@ export const registerChatEvents = (io) => {
         const user = socket.user;
         const userId = user?.userId;
         if (!userId) {
-          console.error('❌ userId is missing in socket.user:', socket.user);
-          return socket.emit('error_message', { message: 'Invalid user session' });
+          console.error("❌ userId is missing in socket.user:", socket.user);
+          return socket.emit("error_message", { message: "Invalid user session" });
         }
-        console.log(user);
+        console.log(user)
         const { roomCode, messageIds } = data;
 
         if (!roomCode || !messageIds || !Array.isArray(messageIds)) {
@@ -633,7 +631,7 @@ export const registerChatEvents = (io) => {
         }
 
         const isParticipant = room.participants.some(
-          (p) => p.userId.toString() === userId.toString(),
+          (p) => p.userId === userId,
         );
 
         if (!isParticipant) {
@@ -668,11 +666,11 @@ export const registerChatEvents = (io) => {
 
         const fullySeenMessageIds = [];
         const participantIds = room.participants
-          .filter((p) => p.userId.toString() !== updatedMessages[0]?.senderId?.toString())
-          .map((p) => p.userId.toString());
+          .filter((p) => p.userId !== updatedMessages[0]?.senderId)
+          .map((p) => p.userId);
 
         updatedMessages.forEach((msg) => {
-          const seenByIds = msg.seenBy.map((s) => s.userId.toString());
+          const seenByIds = msg.seenBy.map((s) => s.userId);
           const allSeen = participantIds.every((pId) => seenByIds.includes(pId));
 
           if (allSeen && !msg.isSeen) {
