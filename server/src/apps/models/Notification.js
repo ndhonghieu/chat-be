@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 const notificationSchema = new mongoose.Schema(
   {
     recipientId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: String,
       ref: 'User',
       required: true,
     },

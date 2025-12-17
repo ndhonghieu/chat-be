@@ -2,7 +2,6 @@
 import { User } from '../models/User.js';
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
-import mongoose from 'mongoose';
 import { checkRoomAccess } from '../lib/roomAccess.js';
 
 /**
@@ -53,7 +52,7 @@ export const getMessagesByRoomId = async (req, res) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .populate('senderId', 'name role')
+        .populate('senderId', 'username role')
         .lean(),
 
       Message.countDocuments({ roomCode: roomId }),
@@ -112,7 +111,7 @@ export const createMessage = async (req, res) => {
   try {
     const { roomId } = req.params;
     const { content, type, imageUrl } = req.body;
-    const user = req.user;
+    const { user } = req;
 
     // ========================================
     // ✅ DEBUG LOG - Kiểm tra user object
@@ -187,7 +186,7 @@ export const createMessage = async (req, res) => {
     console.log('✅ Message created with senderId:', message.senderId);
 
     // POPULATE SENDER INFO VỚI NULL CHECK
-    await message.populate('senderId', 'name role');
+    await message.populate('senderId', 'username role');
 
     // Kiểm tra nếu populate không tìm thấy user
     let senderData;
@@ -203,7 +202,7 @@ export const createMessage = async (req, res) => {
       senderData = {
         userId: userId,
         username: user.username || 'Unknown User',
-        role: user.role || 'tenant',
+        role: user.role || 'User',
       };
     }
     try {
@@ -215,16 +214,16 @@ export const createMessage = async (req, res) => {
       console.log(
         '👥 [REST] Room participants (for notify):',
         room.participants.map((p) => ({
-          userId: p.userId?.toString ? p.userId.toString() : p.userId,
+          userId: p.userId,
           role: p.role,
         })),
       );
 
       for (const participant of room.participants) {
-        const recipientId = participant.userId.toString();
+        const recipientId = participant.userId;
 
         // Bỏ qua người gửi
-        if (recipientId === userId.toString()) continue;
+        if (recipientId === userId) continue;
 
         const sockets = onlineUsers.get(recipientId);
 
@@ -250,7 +249,7 @@ export const createMessage = async (req, res) => {
 
           await sendEmailNotification({
             recipientId,
-            title: `Tin nhắn mới từ ${senderData.name}`,
+            title: `Tin nhắn mới từ ${senderData.username}`,
             message: content,
             data: {
               roomCode: roomId,
@@ -287,7 +286,7 @@ export const createMessage = async (req, res) => {
             roomCode: roomId,
             messageId: message._id.toString(),
             sender: {
-              userId: senderData.userId.toString(),
+              userId: senderData.userId,
               username: senderData.username,
               role: senderData.role,
             },

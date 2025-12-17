@@ -13,9 +13,6 @@ const userSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-    name: {
-      type: String,
-    },
 
     workday: {
       type: [Date]
