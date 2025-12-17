@@ -43,9 +43,9 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  createRoom: async () => {
+  createRoom: async ({ participants }) => {
     try {
-      const res = await chatApi.createRoom({ participants: [] });
+      const res = await chatApi.createRoom({ participants });
       if (res?.data) {
         const { room, initialMessage } = res.data;
         // thêm vào rooms list
