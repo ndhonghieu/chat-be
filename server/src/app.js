@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import apiRoutes from './routes/index.js';
 import chatRoutes from './routes/chatRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import healthRoutes from './routes/healthRoutes.js';
 
 const app = express();
 // CORS configuration
@@ -45,17 +46,9 @@ app.get('/', (req, res) => {
   });
 });
 
-// Health check
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
-  });
-});
-
 // Mount API routes
 app.use('/api', apiRoutes);
+app.use('/health', healthRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/upload', uploadRoutes);
 

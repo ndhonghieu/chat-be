@@ -15,9 +15,9 @@ const messageSchema = new mongoose.Schema(
     },
     content: {
       type: String,
-      default: "",
+      default: '',
       required: function () {
-        return this.type === "text";
+        return this.type === 'text';
       },
     },
     type: {
@@ -89,13 +89,11 @@ const messageSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// ========================================
-// ✅ FIXED INDEXES - Dùng roomCode thay vì roomId
-// ========================================
+// ✅ OPTIMIZED INDEXES
 messageSchema.index({ roomCode: 1, createdAt: -1 });
-messageSchema.index({ roomCode: 1, senderId: 1, isSeen: 1 });
-messageSchema.index({ roomCode: 1, senderId: 1 });
-messageSchema.index({ 'seenBy.userId': 1 });
+messageSchema.index({ roomCode: 1, senderId: 1, 'seenBy.userId': 1 });
+messageSchema.index({ roomCode: 1, 'seenBy.userId': 1, senderId: 1 });
+messageSchema.index({ _id: 1, roomCode: 1, senderId: 1 });
 
 // ========================================
 // HELPER METHODS

@@ -1,58 +1,40 @@
 // src/apps/middlewares/auth.js
 import { verifyAccessToken } from '../lib/jwt.js';
+import { AppError } from './errorHandler.js';
 
 export const authenticate = (req, res, next) => {
   try {
-    // Lấy token từ Authorization header
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({
-        success: false,
-        message: 'No token provided',
-      });
+      throw new AppError('No token provided', 401, 'NO_TOKEN');
     }
 
-    const token = authHeader.substring(7); // Remove 'Bearer '
+    const token = authHeader.substring(7);
 
-    // Verify token
     const decoded = verifyAccessToken(token);
 
-    // Attach user info to request
     req.user = {
       userId: decoded.sub,
-      _id: decoded.sub, // ← THÊM: Alias cho _id
+      _id: decoded.sub,
       name: decoded.userName,
-      role: decoded.roles || 'User', // ← THÊM: Default role
+      role: decoded.roles || 'User',
       isGuest: false,
     };
 
     if (req.user.role === 'Staff') {
-      req.user.workday = decoded.workday; // array Date[]
+      req.user.workday = decoded.workday;
     }
 
     next();
   } catch (error) {
     if (error.message === 'ACCESS_TOKEN_EXPIRED') {
-      return res.status(401).json({
-        success: false,
-        message: 'Token expired',
-        code: 'TOKEN_EXPIRED',
-      });
+      next(new AppError('Token expired', 401, 'TOKEN_EXPIRED'));
+    } else if (error.message === 'INVALID_ACCESS_TOKEN') {
+      next(new AppError('Invalid token', 401, 'INVALID_TOKEN'));
+    } else {
+      next(error);
     }
-
-    if (error.message === 'INVALID_ACCESS_TOKEN') {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid token',
-        code: 'INVALID_TOKEN',
-      });
-    }
-
-    return res.status(401).json({
-      success: false,
-      message: 'Authentication failed',
-    });
   }
 };
 
