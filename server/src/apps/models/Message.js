@@ -74,7 +74,6 @@ const messageSchema = new mongoose.Schema(
       },
     ],
 
-    // Soft delete (optional)
     isDeleted: {
       type: Boolean,
       default: false,

@@ -606,6 +606,59 @@ export const registerChatEvents = (io) => {
       }
     });
 
+    // delete message event
+    socket.on('delete_message', async (data) => {
+      try {
+        const { messageId, roomCode } = data;
+        const user = socket.user;
+        const { allowed, reason } = await checkRoomAccess(roomCode, user);
+
+        if (!allowed) {
+          return socket.emit('error', {
+            event: 'delete_message',
+            message: reason || 'You do not have access to this room',
+          });
+        }
+
+        const message = await Message.findOneAndUpdate(
+          {
+            _id: messageId,
+            roomCode,
+            senderId: user.userId,
+            isDeleted: { $ne: true }
+          },
+          {
+            isDeleted: true,
+            deletedAt: new Date()
+          },
+          { new: true }
+        );
+
+        if (!message) {
+          return socket.emit('delete_message_error', {
+            message: 'Message not found or not allowed to delete',
+          });
+        }
+
+        io.to(roomCode).emit('message_deleted', {
+          messageId,
+          roomCode,
+          deletedBy: {
+            userId: user.userId,
+            name: user.name,
+          },
+        });
+
+        console.log(`🗑️ Message ${messageId} deleted by ${socket.user.name} in room ${roomCode}`);
+      }
+      catch (error) {
+        console.error('❌ Error deleting message:', error);
+        socket.emit('delete_message_error', {
+          message: 'Failed to delete message',
+        });
+      }
+    });
+
     // read message event
     socket.on('read_message', async (data) => {
       try {
@@ -615,7 +668,6 @@ export const registerChatEvents = (io) => {
           console.error("❌ userId is missing in socket.user:", socket.user);
           return socket.emit("error_message", { message: "Invalid user session" });
         }
-        console.log(user)
         const { roomCode, messageIds } = data;
 
         if (!roomCode || !messageIds || !Array.isArray(messageIds)) {
