@@ -3,9 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import apiRoutes from './routes/index.js';
-import chatRoutes from './routes/chatRoutes.js';
-import uploadRoutes from './routes/uploadRoutes.js';
 import healthRoutes from './routes/healthRoutes.js';
+import { apiLimiter } from './apps/middlewares/rateLimit.js';
 
 const app = express();
 // CORS configuration
@@ -47,10 +46,8 @@ app.get('/', (req, res) => {
 });
 
 // Mount API routes
-app.use('/api', apiRoutes);
+app.use('/api', apiLimiter, apiRoutes);
 app.use('/health', healthRoutes);
-app.use('/api/chat', chatRoutes);
-app.use('/api/upload', uploadRoutes);
 
 // 404 handler
 app.use((req, res) => {
