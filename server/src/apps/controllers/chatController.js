@@ -76,8 +76,8 @@ export const createRoom = asyncHandler(async (req, res) => {
           role === 'Staff'
             ? { $in: ['User', 'Host', 'Manager'] }
             : role === 'Host'
-            ? { $in: ['User', 'Staff', 'Manager'] }
-            : { $in: ['User', 'Host', 'Staff'] },
+              ? { $in: ['User', 'Staff', 'Manager'] }
+              : { $in: ['User', 'Host', 'Staff'] },
       });
 
       if (!invitedUsers.length) {
@@ -201,10 +201,10 @@ export const getRoomInfo = asyncHandler(async (req, res) => {
 
   const createdByData = room.createdBy
     ? {
-        userId: room.createdBy._id,
-        name: room.createdBy.name,
-        role: room.createdBy.role,
-      }
+      userId: room.createdBy._id,
+      name: room.createdBy.name,
+      role: room.createdBy.role,
+    }
     : null;
 
   const participantsData = room.participants.map((p) => ({
@@ -287,35 +287,35 @@ export const getUserConversations = asyncHandler(async (req, res) => {
 
       const lastMessageData = lastMessage
         ? {
-            messageId: lastMessage._id,
-            content: lastMessage.content,
-            contentPreview:
-              lastMessage.content.length > 100
-                ? lastMessage.content.substring(0, 97) + '...'
-                : lastMessage.content,
-            type: lastMessage.type || 'text',
-            sender: lastMessage.senderId
+          messageId: lastMessage._id,
+          content: lastMessage.content,
+          contentPreview:
+            lastMessage.content.length > 100
+              ? lastMessage.content.substring(0, 97) + '...'
+              : lastMessage.content,
+          type: lastMessage.type || 'text',
+          sender: lastMessage.senderId
+            ? {
+              userId: lastMessage.senderId._id,
+              username: lastMessage.senderId.username,
+              role: lastMessage.senderId.role,
+              avatar: lastMessage.senderId.avatar || null,
+            }
+            : guestParticipant
               ? {
-                  userId: lastMessage.senderId._id,
-                  username: lastMessage.senderId.username,
-                  role: lastMessage.senderId.role,
-                  avatar: lastMessage.senderId.avatar || null,
-                }
-              : guestParticipant
-              ? {
-                  userId: guestParticipant.userId,
-                  username: guestParticipant.username,
-                  role: guestParticipant.role || 'User',
-                  avatar: guestParticipant.avatar || null,
-                }
+                userId: guestParticipant.userId,
+                username: guestParticipant.username,
+                role: guestParticipant.role || 'User',
+                avatar: guestParticipant.avatar || null,
+              }
               : {
-                  username: 'System',
-                  username: 'System',
-                  role: 'System',
-                },
-            timestamp: lastMessage.createdAt,
-            isSeen: lastMessage.isSeen || false,
-          }
+                username: 'System',
+                role: 'System',
+                avatar: null,
+              },
+          timestamp: lastMessage.createdAt,
+          isSeen: lastMessage.isSeen || false,
+        }
         : null;
 
       return {

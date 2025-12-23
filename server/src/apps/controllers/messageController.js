@@ -1,5 +1,4 @@
 // src/apps/controllers/messageController.js
-import { User } from '../models/User.js';
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import { checkRoomAccess } from '../lib/roomAccess.js';
@@ -32,24 +31,27 @@ export const getMessagesByRoomId = asyncHandler(async (req, res) => {
     }
   }
 
-  const page = parseInt(req.query.page) || 1;
   const limit = Math.min(parseInt(req.query.limit) || 20, 100);
-  const skip = (page - 1) * limit;
+  const cursor = req.query.cursor;
 
-  const [messages, totalMessages] = await Promise.all([
-    Message.find({ roomCode: roomId })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('senderId', 'username role')
-      .lean(),
+  const query = { roomCode: roomId };
 
-    Message.countDocuments({ roomCode: roomId }),
-  ]);
+  if (cursor) {
+    query.createdAt = { $lt: new Date(cursor) };
+  }
+
+  const messages = await Message.find(query)
+    .sort({ createdAt: -1 })
+    .limit(limit + 1)
+    .populate('senderId', 'username role')
+    .lean();
+
+  const hasNextPage = messages.length > limit;
+  const slicedMessages = hasNextPage ? messages.slice(0, limit) : messages;
 
   const guestParticipant = room.participants.find((p) => p.isGuest === true);
 
-  const messagesData = messages.map((msg) => {
+  const messagesData = slicedMessages.map((msg) => {
     if (msg.senderId === null && guestParticipant) {
       return {
         ...msg,
@@ -63,19 +65,19 @@ export const getMessagesByRoomId = asyncHandler(async (req, res) => {
     return msg;
   });
 
-  const totalPages = Math.ceil(totalMessages / limit);
+  const nextCursor =
+    slicedMessages.length > 0
+      ? slicedMessages[slicedMessages.length - 1].createdAt
+      : null;
 
   return res.status(200).json({
     success: true,
     data: {
       messages: messagesData.reverse(),
       pagination: {
-        page,
         limit,
-        total: totalMessages,
-        totalPages,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
+        nextCursor,
+        hasNextPage
       },
     },
   });
@@ -375,17 +377,17 @@ export const getUnreadCount = asyncHandler(async (req, res) => {
       unreadCount,
       lastUnreadMessage: lastUnreadMessage
         ? {
-            messageId: lastUnreadMessage._id,
-            content:
-              lastUnreadMessage.content.substring(0, 50) +
-              (lastUnreadMessage.content.length > 50 ? '...' : ''),
-            sender: {
-              userId: lastUnreadMessage.senderId._id,
-              username: lastUnreadMessage.senderId.username,
-              role: lastUnreadMessage.senderId.role,
-            },
-            timestamp: lastUnreadMessage.createdAt,
-          }
+          messageId: lastUnreadMessage._id,
+          content:
+            lastUnreadMessage.content.substring(0, 50) +
+            (lastUnreadMessage.content.length > 50 ? '...' : ''),
+          sender: {
+            userId: lastUnreadMessage.senderId._id,
+            username: lastUnreadMessage.senderId.username,
+            role: lastUnreadMessage.senderId.role,
+          },
+          timestamp: lastUnreadMessage.createdAt,
+        }
         : null,
     },
   });
@@ -519,10 +521,10 @@ export const getMessageEditHistory = asyncHandler(async (req, res) => {
     editedAt: h.editedAt,
     editedBy: h.editedBy
       ? {
-          userId: h.editedBy._id,
-          username: h.editedBy.username,
-          role: h.editedBy.role,
-        }
+        userId: h.editedBy._id,
+        username: h.editedBy.username,
+        role: h.editedBy.role,
+      }
       : null,
   }));
 
