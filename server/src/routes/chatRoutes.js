@@ -1,6 +1,11 @@
 import express from 'express';
 import { authenticate } from '../apps/middlewares/auth.js';
 import {
+  createRoomLimiter,
+  createMessageLimiter,
+  getMessagesLimiter
+} from '../apps/middlewares/rateLimit.js';
+import {
   getMessagesByRoomId,
   createMessage,
   markMessagesAsSeen,
@@ -18,7 +23,7 @@ import {
 const router = express.Router();
 
 // POST /api/chat/room - Tạo room mới
-router.post('/room', authenticate, createRoom);
+router.post('/room', authenticate, createRoomLimiter, createRoom);
 
 // GET /api/chat/room/:roomId - Lấy thông tin room (sau khi join qua Socket)
 router.get('/room/:roomId', authenticate, getRoomInfo);
@@ -27,10 +32,10 @@ router.get('/room/:roomId', authenticate, getRoomInfo);
 router.get('/conversations/:userId', authenticate, getUserConversations);
 
 // GET /api/chat/room/:roomId/messages - Lấy lịch sử tin nhắn
-router.get('/room/:roomId/messages', authenticate, getMessagesByRoomId);
+router.get('/room/:roomId/messages', authenticate, getMessagesLimiter, getMessagesByRoomId);
 
 // POST /api/chat/room/:roomId/messages - Tạo tin nhắn (optional, nên dùng Socket)
-router.post('/room/:roomId/messages', authenticate, createMessage);
+router.post('/room/:roomId/messages', authenticate, createMessageLimiter, createMessage);
 
 // PUT /api/chat/room/:roomId/messages/seen - Mark messages as seen (REST API)
 router.put('/room/:roomId/messages/seen', authenticate, markMessagesAsSeen);

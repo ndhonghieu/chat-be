@@ -1,5 +1,4 @@
 // config/socket.js
-// CHỈ CHỨA CẤU HÌNH - KHÔNG CHỨA LOGIC XỬ LÝ
 
 import { Server } from 'socket.io';
 import { env } from './env.js';
