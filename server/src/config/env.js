@@ -8,4 +8,5 @@ export const env = {
   MONGO_DATABASE: process.env.MONGO_DATABASE,
   REDIS_URL: process.env.REDIS_URL,
   BASE_IMG_URL: process.env.BASE_IMG_URL,
+  LOG_LEVEL: process.env.LOG_LEVEL || "info",
 };

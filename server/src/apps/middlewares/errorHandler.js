@@ -1,3 +1,5 @@
+import { logger } from "../lib/logger.js";
+
 /**
  * Custom Error Class để tạo lỗi có cấu trúc
  */
@@ -34,7 +36,7 @@ export const errorHandler = (err, req, res, next) => {
   error.stack = err.stack;
 
   // Log lỗi để debug (có thể thay bằng logger như Winston)
-  console.error('❌ Error:', {
+  logger.error('❌ Error:', {
     message: err.message,
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
     url: req.originalUrl,

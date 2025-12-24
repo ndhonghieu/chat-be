@@ -5,7 +5,7 @@ import authenticate from '../apps/middlewares/auth.js';
 import FormData from 'form-data';
 import axios from 'axios';
 import { env } from '../config/env.js';
-import { uploadImageLimiter } from '../apps/middlewares/rateLimit.js';
+import { getRateLimiters } from '../apps/middlewares/rateLimit.js';
 
 const router = express.Router();
 
@@ -19,7 +19,10 @@ const upload = multer({
 router.post(
   '/image/:roomCode',
   authenticate,
-  uploadImageLimiter,
+  (req, res, next) => {
+    const { uploadImageLimiter } = getRateLimiters();
+    return uploadImageLimiter(req, res, next);
+  },
   upload.single("imageFile"),
   async (req, res) => {
     try {
