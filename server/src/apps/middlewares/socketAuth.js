@@ -1,5 +1,6 @@
 // server/src/apps/middlewares/socketAuth.js
 import { verifyAccessToken } from '../lib/jwt.js';
+import { logger } from '../lib/logger.js';
 
 /**
  * Socket.IO Middleware để xác thực JWT
@@ -25,7 +26,10 @@ export const socketAuthMiddleware = (socket, next) => {
 
     // Kiểm tra token có tồn tại không
     if (!token) {
-      console.log('⚠️ Socket connection rejected: No token provided');
+      logger.warn('Socket connection rejected: No token provided', {
+        socketId: socket.id,
+        ip: socket.handshake.address,
+      });
       return next(new Error('AUTHENTICATION_ERROR: Token not provided'));
     }
 
@@ -43,14 +47,20 @@ export const socketAuthMiddleware = (socket, next) => {
     socket.accessToken = token;
 
     // Log để debug (có thể bỏ trong production)
-    console.log(
-      `✅ Socket authenticated: ${socket.user.username} (${socket.user.role}) - ${socket.id}`,
-    );
+    logger.info('Socket authenticated', {
+      socketId: socket.id,
+      userId: socket.user.userId,
+      username: socket.user.username,
+      role: socket.user.role,
+    });
 
     // Cho phép kết nối
     next();
   } catch (error) {
-    console.log(`❌ Socket authentication failed: ${error.message}`);
+    logger.error('Socket authentication failed', {
+      socketId: socket.id,
+      error: error.message,
+    });
 
     // Xử lý các loại lỗi khác nhau
     if (error.message === 'ACCESS_TOKEN_EXPIRED') {
@@ -78,7 +88,7 @@ export const reAuthMiddleware = (socket, handler) => {
 
       // Cập nhật lại user info (nếu cần)
       socket.user = {
-        userId: decoded.userId,
+        userId: decoded.sub,
         username: decoded.userName,
         role: decoded.roles || 'User',
         isGuest: decoded.isGuest || 'false',

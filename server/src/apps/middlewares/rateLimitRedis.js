@@ -5,7 +5,7 @@ import { redisClient } from '../../config/redis.js';
 /**
  * Helper tạo Redis Rate Limiter
  */
-const createRedisLimiter = ({ windowMs, max, message }) =>
+const createRedisLimiter = ({ windowMs, max, message, prefix }) =>
   rateLimit({
     windowMs,
     max,
@@ -15,9 +15,9 @@ const createRedisLimiter = ({ windowMs, max, message }) =>
     keyGenerator: (req) => req.user?.userId || ipKeyGenerator(req),
 
     store: new RedisStore({
+      prefix,
       sendCommand: (...args) => redisClient.sendCommand(args),
     }),
-
     message,
   });
 

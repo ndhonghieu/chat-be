@@ -4,6 +4,9 @@ import dotenv from 'dotenv';
 import app from './app.js';
 import { connectDB } from './config/db.js';
 import { initSocketServer } from './config/socket.js';
+import { connectRedis } from './config/redis.js';
+import { logger } from './apps/lib/logger.js';
+import { initRateLimiters } from './apps/middlewares/rateLimit.js';
 
 // Load environment variables
 dotenv.config();
@@ -12,17 +15,19 @@ dotenv.config();
 const server = http.createServer(app);
 
 // Connect to MongoDB
-connectDB();
+await connectDB();
+
+// Connect to Redis
+await connectRedis();
 
 // Initialize Socket.IO with authentication
-initSocketServer(server);
+await initSocketServer(server);
+initRateLimiters();
 
 // Start server
 const PORT = process.env.PORT || 4000;
 server.listen(PORT, () => {
-  console.log(`🚀 Server is running on port ${PORT}`);
-  console.log(`🔌 Socket.IO is ready with JWT authentication`);
-  console.log(`📡 Listening at http://localhost:${PORT}`);
+  logger.info(`Server running on port ${PORT}`);
 });
 
 export default server;

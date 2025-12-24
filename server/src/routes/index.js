@@ -4,8 +4,11 @@ import authRoutes from './authRoutes.js';
 import chatRoutes from './chatRoutes.js';
 import uploadRoutes from './uploadRoutes.js';
 import userRoutes from './userRoutes.js';
+import { lazyApiLimiter } from '../apps/middlewares/lazyApiLimiter.js';
 
 const router = express.Router();
+
+router.use(lazyApiLimiter)
 
 // ========================================
 // MOUNT ROUTES

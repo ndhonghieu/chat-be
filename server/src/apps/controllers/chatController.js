@@ -3,6 +3,7 @@ import { User } from '../models/User.js';
 import { Message } from '../models/Message.js';
 import { checkRoomAccess } from '../lib/roomAccess.js';
 import { asyncHandler, AppError } from '../middlewares/errorHandler.js';
+import { logger } from '../lib/logger.js';
 
 /**
  * POST /api/chat/room
@@ -18,23 +19,16 @@ export const createRoom = asyncHandler(async (req, res) => {
     throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
   }
 
+  logger.info('Create room request', {
+    userId: user?.userId,
+    role: user?.role,
+    participantsCount: participants.length,
+  });
+
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const endOfDay = new Date();
   endOfDay.setHours(23, 59, 59, 999);
-
-  const totalUsers = await User.countDocuments({});
-  const staffOnly = await User.find({ role: 'Staff' });
-
-  console.log('👤 Total users in THIS DB =', totalUsers);
-  console.log(
-    '👤 Staff records in THIS DB =',
-    staffOnly.map((s) => ({
-      id: s._id.toString(),
-      username: s.username,
-      status: s.status,
-    })),
-  );
 
   let newParticipants = [];
   let message = '';
@@ -46,6 +40,12 @@ export const createRoom = asyncHandler(async (req, res) => {
   });
 
   const assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
+  if (assignedStaff) {
+    logger.info('Staff assigned to room', {
+      staffId: assignedStaff._id,
+      staffName: assignedStaff.name,
+    });
+  }
 
   switch (role) {
     case 'User':
@@ -115,8 +115,8 @@ export const createRoom = asyncHandler(async (req, res) => {
     );
   }
 
-  if (newParticipants.length > 3) {
-    throw new AppError('Room cannot have more than 3 participants', 400, 'ROOM_FULL');
+  if (newParticipants.length > 4) {
+    throw new AppError('Room cannot have more than 4 participants', 400, 'ROOM_FULL');
   }
 
   const roomCode = `ROOM-${Date.now()}`;
@@ -125,6 +125,16 @@ export const createRoom = asyncHandler(async (req, res) => {
     participants: newParticipants,
     createdBy: userId || newParticipants[0].userId,
     status: assignedStaff ? 'active' : 'waiting',
+  });
+
+  logger.info('Room created successfully', {
+    roomCode,
+    createdBy: userId,
+    status: assignedStaff ? 'active' : 'waiting',
+    participants: newParticipants.map(p => ({
+      userId: p.userId,
+      role: p.role,
+    })),
   });
 
   const SYSTEM_USER_ID = '000000000000000000000000';
@@ -140,6 +150,12 @@ export const createRoom = asyncHandler(async (req, res) => {
     content: message,
     type: 'text',
   });
+
+  logger.debug('System message created for room', {
+    roomCode,
+    content: message,
+  });
+
   room.lastMessage = message;
   await room.save();
 
@@ -162,6 +178,12 @@ export const getRoomInfo = asyncHandler(async (req, res) => {
     throw new AppError('roomId is required', 400, 'MISSING_ROOM_ID');
   }
 
+  logger.info('Get room info request', {
+    roomCode: roomId,
+    requesterId: user?.userId,
+    role: user?.role,
+  });
+
   const room = await Room.findOne({ roomCode: roomId });
 
   if (!room) {
@@ -171,8 +193,14 @@ export const getRoomInfo = asyncHandler(async (req, res) => {
   const hasAccess = checkRoomAccess(roomId, user);
 
   if (!hasAccess) {
+    logger.warn('Room access denied', {
+      roomCode: roomId,
+      userId: user.userId,
+      role: user.role,
+    });
     throw new AppError('You do not have access to this room', 403, 'ACCESS_DENIED');
   }
+
 
   const participantCount = room.participants.length;
   const roles = room.participants.map((p) => p.role);
@@ -214,6 +242,13 @@ export const getRoomInfo = asyncHandler(async (req, res) => {
     avatar: p.userId.avatar || null,
   }));
 
+  logger.debug('Room info retrieved', {
+    roomCode: room.roomCode,
+    participantCount,
+    chatType,
+    status,
+  });
+
   return res.status(200).json({
     success: true,
     data: {
@@ -251,6 +286,12 @@ export const getUserConversations = asyncHandler(async (req, res) => {
     );
   }
 
+  logger.info('Get user conversations', {
+    targetUserId,
+    requesterId: user.userId,
+    role: user.role,
+  });
+
   const role = user.role;
 
   if (!role || !['Host', 'Staff', 'User', 'Manager'].includes(role)) {
@@ -260,6 +301,11 @@ export const getUserConversations = asyncHandler(async (req, res) => {
   const query = user.role === 'Host' ? {} : { 'participants.userId': targetUserId };
 
   const rooms = await Room.find(query).sort({ updatedAt: -1 });
+
+  logger.debug('Conversations fetched', {
+    userId: targetUserId,
+    totalRooms: rooms.length,
+  });
 
   const conversations = await Promise.all(
     rooms.map(async (room) => {
@@ -333,6 +379,12 @@ export const getUserConversations = asyncHandler(async (req, res) => {
     }),
   );
 
+  logger.info('Conversations response ready', {
+    userId: targetUserId,
+    totalConversations: conversations.length,
+    totalUnseen: conversations.reduce((sum, c) => sum + c.unseenCount, 0),
+  });
+
   conversations.sort((a, b) => {
     const timeA = a.lastMessage?.timestamp?.getTime() || 0;
     const timeB = b.lastMessage?.timestamp?.getTime() || 0;
@@ -360,6 +412,12 @@ export const countUnseenAll = asyncHandler(async (req, res) => {
   const tokenUserId = req.user && (req.user.userId || req.user._id);
   const requesterRole = req.user && req.user.role;
 
+  logger.info('Count unseen messages request', {
+    paramUserId,
+    requesterId: tokenUserId,
+    role: requesterRole,
+  });
+
   if (!tokenUserId) {
     throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
   }
@@ -376,6 +434,7 @@ export const countUnseenAll = asyncHandler(async (req, res) => {
   const roomCodes = rooms.map((r) => r.roomCode).filter(Boolean);
 
   if (!roomCodes || roomCodes.length === 0) {
+    logger.debug('No rooms found for unseen count', { userId: paramUserId });
     return res.status(200).json({ success: true, totalUnseen: 0 });
   }
 
@@ -383,6 +442,11 @@ export const countUnseenAll = asyncHandler(async (req, res) => {
     roomCode: { $in: roomCodes },
     senderId: { $ne: paramUserId },
     'seenBy.userId': { $nin: paramUserId },
+  });
+
+  logger.info('Total unseen messages counted', {
+    userId: paramUserId,
+    totalUnseen,
   });
 
   return res.status(200).json({ success: true, totalUnseen });

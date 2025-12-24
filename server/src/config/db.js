@@ -1,6 +1,7 @@
 // config/db.js
 import mongoose from 'mongoose';
 import { env } from './env.js';
+import { logger } from '../apps/lib/logger.js';
 
 // Lấy thông tin từ biến môi trường
 const HOST = env.MONGO_HOST;
@@ -13,36 +14,50 @@ const uri = `mongodb://${HOST}:${PORT}/${DBNAME}`;
 // Hàm kết nối MongoDB
 export const connectDB = async () => {
   try {
-    await mongoose.connect(uri, {
-      // Optional: Các options cho mongoose
-      // useNewUrlParser: true,
-      // useUnifiedTopology: true,
+    await mongoose.connect(uri);
+    logger.info('MongoDB connected successfully', {
+      host: HOST,
+      port: PORT,
+      database: DBNAME,
     });
-    console.log(`✅ MongoDB connected successfully to database: ${DBNAME}`);
   } catch (error) {
-    console.error('❌ MongoDB connection error:', error);
+    logger.error('MongoDB connection failed', {
+      host: HOST,
+      port: PORT,
+      database: DBNAME,
+      error,
+    });
     process.exit(1);
   }
 };
 
 // Lắng nghe các event của mongoose connection
 mongoose.connection.on('connected', () => {
-  console.log('📦 Mongoose connected to MongoDB');
+  logger.info('Mongoose connection established');
 });
 
 mongoose.connection.on('error', (err) => {
-  console.error('❌ Mongoose connection error:', err);
+  logger.error('Mongoose connection error', {
+    error: err,
+  });
 });
 
 mongoose.connection.on('disconnected', () => {
-  console.log('📦 Mongoose disconnected from MongoDB');
+  logger.warn('Mongoose disconnected from MongoDB');
 });
 
 // Graceful shutdown
 process.on('SIGINT', async () => {
-  await mongoose.connection.close();
-  console.log('📦 Mongoose connection closed due to app termination');
-  process.exit(0);
+  try {
+    await mongoose.connection.close();
+    logger.info('Mongoose connection closed due to app termination (SIGINT)');
+    process.exit(0);
+  } catch (error) {
+    logger.error('Error during MongoDB graceful shutdown', {
+      error,
+    });
+    process.exit(1);
+  }
 });
 
 // Export mongoose instance nếu cần

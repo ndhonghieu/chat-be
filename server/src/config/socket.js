@@ -1,11 +1,12 @@
 // config/socket.js
-
 import { Server } from 'socket.io';
 import { env } from './env.js';
-import { createClient } from 'redis';
+import { redisClient } from './redis.js';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { socketAuthMiddleware } from '../apps/middlewares/socketAuth.js';
 import { registerChatEvents } from '../apps/sockets/index.js';
+import { logger } from '../apps/lib/logger.js';
+
 /**
  * Khởi tạo và cấu hình Socket.IO server
  * @param {HttpServer} httpServer - HTTP server instance
@@ -13,7 +14,7 @@ import { registerChatEvents } from '../apps/sockets/index.js';
  */
 export const initSocketServer = async (httpServer) => {
   // ========================================
-  // 1. TẠO SOCKET.IO SERVER VỚI CORS CONFIG
+  // 1. CREATE SOCKET.IO SERVER
   // ========================================
   const io = new Server(httpServer, {
     cors: {
@@ -25,39 +26,52 @@ export const initSocketServer = async (httpServer) => {
     pingInterval: 25000,
   });
 
+  logger.info('Socket.IO server created', {
+    corsOrigin: process.env.CLIENT_URL || '*',
+  });
+
   // ========================================
-  // 2. SETUP REDIS ADAPTER (Optional)
+  // 2. SETUP REDIS ADAPTER (OPTIONAL)
   // ========================================
   try {
-    const pubClient = createClient({ url: env.REDIS_URL });
-    const subClient = pubClient.duplicate();
+    const pubClient = redisClient.duplicate();
+    const subClient = redisClient.duplicate();
 
     await Promise.all([pubClient.connect(), subClient.connect()]);
+
     io.adapter(createAdapter(pubClient, subClient));
-    console.log('✅ Redis adapter connected');
+
+    logger.info('Socket.IO Redis adapter connected successfully');
   } catch (error) {
-    console.warn('⚠️ Redis adapter failed, using memory adapter:', error.message);
+    logger.warn('Socket.IO Redis adapter failed, fallback to memory adapter', {
+      message: error.message,
+    });
   }
 
   // ========================================
-  // 3. APPLY JWT AUTHENTICATION MIDDLEWARE
+  // 3. APPLY JWT AUTH MIDDLEWARE
   // ========================================
   io.use(socketAuthMiddleware);
+  logger.info('Socket.IO JWT authentication middleware applied');
 
   // ========================================
-  // 4. REGISTER SOCKET EVENT HANDLERS
+  // 4. REGISTER SOCKET EVENTS
   // ========================================
-  registerChatEvents(io); // ← THÊM DÒNG NÀY
+  registerChatEvents(io);
+  logger.info('Socket.IO chat events registered');
 
   // ========================================
   // 5. CONNECTION ERROR HANDLER
   // ========================================
   io.engine.on('connection_error', (err) => {
-    console.log('❌ Connection error:', err.message);
-    console.log('Context:', err.context);
+    logger.error('Socket.IO connection error', {
+      message: err.message,
+      context: err.context,
+      code: err.code,
+    });
   });
 
-  console.log('🔌 Socket.IO initialized with JWT authentication');
+  logger.info('Socket.IO initialized successfully');
 
   return io;
 };

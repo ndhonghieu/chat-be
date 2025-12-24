@@ -4,7 +4,6 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import apiRoutes from './routes/index.js';
 import healthRoutes from './routes/healthRoutes.js';
-import { apiLimiter } from './apps/middlewares/rateLimit.js';
 
 const app = express();
 // CORS configuration
@@ -46,7 +45,7 @@ app.get('/', (req, res) => {
 });
 
 // Mount API routes
-app.use('/api', apiLimiter, apiRoutes);
+app.use('/api', apiRoutes);
 app.use('/health', healthRoutes);
 
 // 404 handler

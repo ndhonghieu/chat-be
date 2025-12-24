@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import os from 'os';
+import { logger } from '../lib/logger.js';
 
 // Import Redis client (uncomment khi setup xong)
 // import { redisClient } from '../config/redis.js';
@@ -10,6 +11,7 @@ import os from 'os';
  */
 export const healthCheck = async (req, res) => {
   const startTime = Date.now();
+  logger.info('Health check request received');
 
   try {
     // Check MongoDB
@@ -46,12 +48,22 @@ export const healthCheck = async (req, res) => {
       version: process.env.APP_VERSION || '1.0.0',
     };
 
+    logger.info('Health check completed', {
+      status: overallStatus,
+      responseTime: healthResponse.responseTime,
+      mongoStatus: mongoHealth.status,
+      redisStatus: redisHealth.status,
+    });
+
     // Return 503 if unhealthy, 200 if healthy/degraded
     const statusCode = overallStatus === 'unhealthy' ? 503 : 200;
 
     return res.status(statusCode).json(healthResponse);
   } catch (error) {
-    console.error('❌ Health check error:', error);
+    logger.error('Health check failed', {
+      message: error.message,
+      stack: error.stack,
+    });
 
     return res.status(503).json({
       status: 'unhealthy',
@@ -82,6 +94,10 @@ async function checkMongoDBHealth() {
     };
 
     if (state !== 1) {
+      logger.warn('MongoDB not connected', {
+        state: stateMap[state],
+      });
+
       return {
         status: 'down',
         state: stateMap[state],
@@ -93,6 +109,12 @@ async function checkMongoDBHealth() {
     // Ping database to verify connection
     await mongoose.connection.db.admin().ping();
 
+    logger.debug('MongoDB health check passed', {
+      database: mongoose.connection.db.databaseName,
+      host: mongoose.connection.host,
+      responseTime: Date.now() - startTime,
+    });
+
     return {
       status: 'up',
       state: 'connected',
@@ -102,6 +124,10 @@ async function checkMongoDBHealth() {
       host: mongoose.connection.host,
     };
   } catch (error) {
+    logger.error('MongoDB health check failed', {
+      message: error.message,
+    });
+
     return {
       status: 'down',
       message: error.message,
@@ -139,12 +165,17 @@ async function checkRedisHealth() {
     // };
 
     // Temporary: Return not configured until Redis is setup
+    logger.debug('Redis health check skipped - not configured');
     return {
       status: 'not_configured',
       message: 'Redis client not initialized',
       responseTime: 0,
     };
   } catch (error) {
+    logger.error('Redis health check failed', {
+      message: error.message,
+    });
+
     return {
       status: 'down',
       message: error.message,
@@ -205,23 +236,31 @@ export const readinessCheck = async (req, res) => {
 
     // App is ready only if MongoDB is connected
     if (mongoState === 1) {
+      logger.info('Readiness check passed');
+
       return res.status(200).json({
         status: 'ready',
         message: 'Application is ready to serve traffic',
         timestamp: new Date().toISOString(),
-        checks: {
-          mongodb: 'connected',
-        },
-      });
-    } else {
-      return res.status(503).json({
-        status: 'not_ready',
-        message: 'Application is not ready to serve traffic',
-        timestamp: new Date().toISOString(),
-        reason: 'Database not connected',
+        checks: { mongodb: 'connected' },
       });
     }
+
+    logger.warn('Readiness check failed - MongoDB not connected', {
+      mongoState,
+    });
+
+    return res.status(503).json({
+      status: 'not_ready',
+      message: 'Application is not ready to serve traffic',
+      timestamp: new Date().toISOString(),
+      reason: 'Database not connected',
+    });
   } catch (error) {
+    logger.error('Readiness check error', {
+      message: error.message,
+    });
+
     return res.status(503).json({
       status: 'not_ready',
       message: 'Application is not ready to serve traffic',
@@ -236,6 +275,7 @@ export const readinessCheck = async (req, res) => {
  * Used by Kubernetes/Docker to restart container if hanging
  */
 export const livenessCheck = (req, res) => {
+  logger.debug('Liveness check');
   return res.status(200).json({
     status: 'alive',
     message: 'Application is alive',
