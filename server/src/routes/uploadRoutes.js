@@ -49,7 +49,7 @@ router.post(
         contentType: req.file.mimetype
       });
 
-      const BASE_IMG_URL = `${env.BASE_IMG_URL}/File/Upload` || "http://103.98.152.198:3333/File/Upload"
+      const BASE_IMG_URL = `${env.BASE_IMG_URL}/File/Upload`
       const uploadRes = await axios.post(
         BASE_IMG_URL,
         form,

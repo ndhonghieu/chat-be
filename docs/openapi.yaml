@@ -1,0 +1,1003 @@
+openapi: 3.0.3
+info:
+  title: Chat Service API
+  description: Chat REST API (Web & Mobile)
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:4000
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Participant:
+      type: object
+      required: [userId, role]
+      properties:
+        userId:
+          type: string
+        username:
+          type: string
+        role:
+          type: string
+          enum: [User, Manager, Staff, Host, System]
+        isGuest:
+          type: boolean
+        isLeave:
+          type: boolean
+
+    Room:
+      type: object
+      properties:
+        roomCode:
+          type: string
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/Participant'
+        createdBy:
+          type: string
+        status:
+          type: string
+          enum: [active, waiting, closed]
+        lastMessage:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Message:
+      type: object
+      properties:
+        _id:
+          type: string
+        roomCode:
+          type: string
+        senderId:
+          type: string
+        content:
+          type: string
+        type:
+          type: string
+          enum: [text, image]
+        imageUrl:
+          type: string
+          nullable: true
+        isSeen:
+          type: boolean
+        seenBy:
+          type: array
+          items:
+            type: object
+            properties:
+              userId:
+                type: string
+              seenAt:
+                type: string
+                format: date-time
+        isEdited:
+          type: boolean
+        editHistory:
+          type: array
+          items:
+            type: object
+            properties:
+              content:
+                type: string
+              editedAt:
+                type: string
+                format: date-time
+              editedBy:
+                type: string
+        isDeleted:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    ServiceHealth:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [up, down, degraded, not_configured, unknown]
+        state:
+          type: string
+          nullable: true
+        message:
+          type: string
+        responseTime:
+          type: integer
+          description: Response time in milliseconds
+        database:
+          type: string
+          nullable: true
+        host:
+          type: string
+          nullable: true
+        ping:
+          type: string
+          nullable: true
+
+    SystemHealth:
+      type: object
+      properties:
+        memory:
+          type: object
+          properties:
+            system:
+              type: object
+              properties:
+                total:
+                  type: integer
+                  description: Total system memory (MB)
+                used:
+                  type: integer
+                free:
+                  type: integer
+                percentage:
+                  type: integer
+            process:
+              type: object
+              properties:
+                heapUsed:
+                  type: integer
+                heapTotal:
+                  type: integer
+                rss:
+                  type: integer
+                external:
+                  type: integer
+        cpu:
+          type: object
+          properties:
+            cores:
+              type: integer
+            model:
+              type: string
+            loadAverage:
+              type: array
+              items:
+                type: number
+        platform:
+          type: object
+          properties:
+            type:
+              type: string
+            platform:
+              type: string
+            arch:
+              type: string
+            nodeVersion:
+              type: string
+            hostname:
+              type: string
+
+paths:
+  /api/chat/room:
+    post:
+      summary: Create new chat room
+      tags: [Room]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                participants:
+                  type: array
+                  description: UserIds to invite (Staff/Host/Manager only)
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Room created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      room:
+                        $ref: '#/components/schemas/Room'
+
+  /api/chat/room/{roomId}:
+    get:
+      summary: Get room detail
+      tags: [Room]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Room info retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      roomCode:
+                        type: string
+                      chatType:
+                        type: string
+                        example: 1-1
+                      status:
+                        type: string
+                        example: active
+                      participantCount:
+                        type: integer
+                        example: 2
+                      maxParticipants:
+                        type: integer
+                        example: 3
+                      isFull:
+                        type: boolean
+                        example: false
+                      hasHost:
+                        type: boolean
+                      hasStaff:
+                        type: boolean
+                      hasTenant:
+                        type: boolean
+                      participants:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            userId:
+                              type: string
+                            name:
+                              type: string
+                            role:
+                              type: string
+                            avatar:
+                              type: string
+                              nullable: true
+                      createdBy:
+                        type: object
+                        nullable: true
+                        properties:
+                          userId:
+                            type: string
+                          name:
+                            type: string
+                          role:
+                            type: string
+                      createdAt:
+                        type: string
+                        format: date-time
+                      updatedAt:
+                        type: string
+                        format: date-time
+
+  /api/chat/conversations/{userId}:
+    get:
+      summary: Get user conversations
+      tags: [Conversation]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Conversations list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Conversations retrieved successfully
+                  data:
+                    type: object
+                    properties:
+                      userId:
+                        type: string
+                      total:
+                        type: integer
+                        example: 5
+                      totalUnseen:
+                        type: integer
+                        example: 12
+                      conversations:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            roomCode:
+                              type: string
+                            chatType:
+                              type: string
+                              example: 1-1
+                            status:
+                              type: string
+                              example: active
+                            participantCount:
+                              type: integer
+                            participants:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  userId:
+                                    type: string
+                                  username:
+                                    type: string
+                                  role:
+                                    type: string
+                                  avatar:
+                                    type: string
+                                    nullable: true
+                            unseenCount:
+                              type: integer
+                              example: 3
+                            lastMessage:
+                              type: object
+                              nullable: true
+                              properties:
+                                messageId:
+                                  type: string
+                                content:
+                                  type: string
+                                contentPreview:
+                                  type: string
+                                type:
+                                  type: string
+                                sender:
+                                  type: object
+                                  properties:
+                                    userId:
+                                      type: string
+                                    username:
+                                      type: string
+                                    role:
+                                      type: string
+                                    avatar:
+                                      type: string
+                                      nullable: true
+                                timestamp:
+                                  type: string
+                                  format: date-time
+                                isSeen:
+                                  type: boolean
+                            createdAt:
+                              type: string
+                              format: date-time
+                            updatedAt:
+                              type: string
+                              format: date-time
+
+  /api/chat/room/{roomId}/messages:
+    get:
+      summary: Get messages by roomId (cursor pagination)
+      tags: [Message]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Max messages per page (default 20, max 100)
+          schema:
+            type: integer
+            example: 20
+        - name: cursor
+          in: query
+          description: Cursor (createdAt ISO string)
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Messages retrieved
+          content:
+            application/json: 
+              schema: 
+                type: object
+                properties: 
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      messages:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Message'
+                      pagination:
+                        type: object
+                        properties:
+                          limit:
+                            type: integer
+                          nextCursor:
+                            type: string
+                            format: date-time
+                            nullable: true
+                          hasNextPage:
+                            type: boolean
+    post:
+      summary: Create new message
+      tags: [Message]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                type:
+                  type: string
+                  enum: [text, image]
+                  default: text
+                imageUrl:
+                  type: string
+                  nullable: true
+      responses:
+        '201':
+          description: Message created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/Message'
+                      - type: object
+                        properties:
+                          sender:
+                            type: object
+                            properties:
+                              userId:
+                                type: string
+                              username:
+                                type: string
+                              role:
+                                type: string
+
+  /api/chat/room/{roomId}/messages/seen:
+    put:
+      summary: Mark messages as seen
+      tags: [Message]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageIds]
+              properties:
+                messageIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Messages marked as seen
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      updatedCount:
+                        type: integer
+                      messageIds:
+                        type: array
+                        items:
+                          type: string
+                      fullySeenMessageIds:
+                        type: array
+                        items:
+                          type: string
+                      seenBy:
+                        type: object
+                        properties:
+                          userId:
+                            type: string
+                          username:
+                            type: string
+                          seenAt:
+                            type: string
+                            format: date-time
+
+  /api/chat/room/{roomId}/unread-count:
+    get:
+      summary: Get unread message count for a room
+      tags: [Message]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Unread count retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      roomCode:
+                        type: string
+                      unreadCount:
+                        type: integer
+                      lastUnreadMessage:
+                        type: object
+                        nullable: true
+                        properties:
+                          messageId:
+                            type: string
+                          content:
+                            type: string
+                          sender:
+                            type: object
+                            properties:
+                              userId:
+                                type: string
+                              username:
+                                type: string
+                              role:
+                                type: string
+                          timestamp:
+                            type: string
+                            format: date-time
+
+  /api/chat/unseen/total/{userId}:
+    get:
+      summary: Get total unseen messages
+      tags: [Message]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Total unseen messages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  totalUnseen:
+                    type: integer
+                    example: 12
+
+  /api/chat/messages/read/{roomId}:
+    put:
+      summary: Mark all messages in room as read
+      description: Legacy endpoint (marks all unread messages)
+      tags: [Message]
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: All messages marked as seen
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      updatedCount:
+                        type: integer
+                      messageIds:
+                        type: array
+                        items:
+                          type: string
+                      fullySeenMessageIds:
+                        type: array
+                        items:
+                          type: string
+                      seenBy:
+                        type: object
+                        properties:
+                          userId:
+                            type: string
+                          username:
+                            type: string
+                          seenAt:
+                            type: string
+                            format: date-time
+
+  /api/chat/room/{roomCode}/messages/{messageId}/history:
+    get:
+      summary: Get message edit history
+      tags: [Message]
+      parameters:
+        - name: roomCode
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message edit history retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      messageId:
+                        type: string
+                      originalContent:
+                        type: string
+                      currentContent:
+                        type: string
+                      isEdited:
+                        type: boolean
+                      totalEdits:
+                        type: integer
+                      history:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            content:
+                              type: string
+                            editedAt:
+                              type: string
+                              format: date-time
+                            editedBy:
+                              type: object
+                              nullable: true
+                              properties:
+                                userId:
+                                  type: string
+                                username:
+                                  type: string
+                                role:
+                                  type: string
+                            isCurrent:
+                              type: boolean
+                      createdAt:
+                        type: string
+                        format: date-time
+
+  /api/upload/image/{roomCode}:
+    post:
+      summary: Upload image for chat message
+      description: |
+        Upload image file for a chat room.
+        Image will be forwarded to external image server and return public fileURL.
+      tags: [Chat, Upload]
+      parameters:
+        - name: roomCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [imageFile]
+              properties:
+                imageFile:
+                  type: string
+                  format: binary
+                  description: Image file to upload
+      responses:
+        '200':
+          description: Image uploaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isSuccess:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Image uploaded successfully
+                  fileURL:
+                    type: string
+                    example: https://img.server.com/uploads/chat/abc123.png
+        '400':
+          description: Missing file or roomCode
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isSuccess:
+                    type: boolean
+                    example: false
+                  message:
+                    type: string
+        '500':
+          description: Upload server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isSuccess:
+                    type: boolean
+                    example: false
+                  message:
+                    type: string
+
+  /api/user/sync:
+    post:
+      summary: Sync users to chat system
+      description: |
+        Sync current authenticated user and staff list into chat User collection.
+        Existing users will be skipped.
+      tags: [User]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                staffs:
+                  type: array
+                  description: List of staff users from external system
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        example: 64fd12abc
+                      userName:
+                        type: string
+                        example: nguyen.van.a
+                      roles:
+                        type: string
+                        example: Staff
+      responses:
+        '200':
+          description: Sync completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  inserted:
+                    type: integer
+                    example: 3
+                  skipped:
+                    type: integer
+                    example: 5
+
+  /health:
+    get:
+      summary: Comprehensive health check
+      description: |
+        Comprehensive health check with service status.
+        Used for monitoring, load balancer health checks.
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: Healthy or degraded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, degraded]
+                  timestamp:
+                    type: string
+                    format: date-time
+                  uptime:
+                    type: integer
+                    description: Process uptime in seconds
+                  responseTime:
+                    type: integer
+                    description: Response time in milliseconds
+                  services:
+                    type: object
+                    properties:
+                      mongodb:
+                        $ref: '#/components/schemas/ServiceHealth'
+                      redis:
+                        $ref: '#/components/schemas/ServiceHealth'
+                  system:
+                    $ref: '#/components/schemas/SystemHealth'
+                  environment:
+                    type: string
+                  version:
+                    type: string
+        '503':
+          description: Unhealthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: unhealthy
+                  timestamp:
+                    type: string
+                    format: date-time
+                  error:
+                    type: string
+                  responseTime:
+                    type: integer
+                  services:
+                    type: object
+                    properties:
+                      mongodb:
+                        $ref: '#/components/schemas/ServiceHealth'
+                      redis:
+                        $ref: '#/components/schemas/ServiceHealth'
+
+  /health/ready:
+    get:
+      summary: Readiness probe
+      description: |
+        Readiness probe used by Kubernetes/Docker.
+        Indicates whether the application is ready to receive traffic.
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: Application is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ready
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+                  checks:
+                    type: object
+                    properties:
+                      mongodb:
+                        type: string
+                        example: connected
+        '503':
+          description: Application not ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: not_ready
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+                  reason:
+                    type: string
+
+  /health/live:
+    get:
+      summary: Liveness probe
+      description: |
+        Liveness probe used by Kubernetes/Docker.
+        Indicates whether the application is alive and responsive.
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: Application is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: alive
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+                  uptime:
+                    type: integer
+                    description: Process uptime in seconds
+                  pid:
+                    type: integer
