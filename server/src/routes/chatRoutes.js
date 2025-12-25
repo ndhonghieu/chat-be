@@ -50,8 +50,8 @@ router.get('/room/:roomId/unread-count', authenticate, getUnreadCount);
 // GET /api/chat/unseen/total/:userId - Tổng số tin chưa đọc trên tất cả phòng (bắt buộc JWT)
 router.get('/unseen/total/:userId', authenticate, countUnseenAll);
 
-// POST /api/chat/messages/read/:roomId - Mark all messages in a room as seen (kept as GET in current codebase)
-router.get('/messages/read/:roomId', authenticate, markRead);
+// PUT /api/chat/messages/read/:roomId - Mark all messages in a room as seen (kept as GET in current codebase)
+router.put('/messages/read/:roomId', authenticate, markRead);
 
 // GET /api/chat/room/:roomCode/messages/:messageId/history
 router.get('/room/:roomCode/messages/:messageId/history', authenticate, getMessageEditHistory);
