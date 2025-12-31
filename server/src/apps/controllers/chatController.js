@@ -319,7 +319,11 @@ export const getUserConversations = asyncHandler(async (req, res) => {
       const unseenCount = await Message.countDocuments({
         roomCode: room.roomCode,
         senderId: { $ne: targetUserId },
-        'seenBy.userId': { $ne: targetUserId },
+        seenBy: {
+          $not: {
+            $elemMatch: { userId: targetUserId },
+          },
+        },
       });
 
       const guestParticipant = room.participants.find((p) => p.isGuest === true);

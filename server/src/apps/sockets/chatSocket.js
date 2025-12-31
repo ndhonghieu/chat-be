@@ -362,7 +362,7 @@ export const registerChatEvents = (io) => {
           type,
           sender: {
             userId: sender.userId,
-            name: sender.name,
+            username: sender.username,
             role: sender.role,
           },
           timestamp: message.createdAt,
@@ -398,6 +398,11 @@ export const registerChatEvents = (io) => {
               socketsCount,
             });
 
+            const notificationMessage =
+              type === 'text'
+                ? content
+                : 'Bạn nhận được một hình ảnh';
+
             // CASE 1: OFFLINE → MOCK PUSH + EMAIL
             if (!recipientSockets || socketsCount === 0) {
               logger.info('Recipient offline → push/email', {
@@ -406,7 +411,9 @@ export const registerChatEvents = (io) => {
               });
 
               const preview80 =
-                content.length > 80 ? content.slice(0, 77) + '...' : content;
+                notificationMessage.length > 80
+                  ? notificationMessage.slice(0, 77) + '...'
+                  : notificationMessage;
 
               await sendPushNotification({
                 recipientId,
@@ -421,8 +428,8 @@ export const registerChatEvents = (io) => {
 
               await sendEmailNotification({
                 recipientId,
-                title: `Tin nhắn mới từ ${message.senderId.name}`,
-                message: content,
+                title: `Tin nhắn mới từ ${sender.name}`,
+                message: notificationMessage,
                 data: {
                   roomCode,
                   messageId: message._id.toString(),
@@ -451,7 +458,7 @@ export const registerChatEvents = (io) => {
             logger.debug('Recipient viewing state', {
               recipientId,
               roomCode,
-              isViewing,
+              isViewingInAnyTab,
             });
 
             if (isViewingInAnyTab) {
@@ -493,8 +500,6 @@ export const registerChatEvents = (io) => {
         });
       } catch (error) {
         logger.error('send_message failed', {
-          roomCode,
-          senderId,
           socketId: socket.id,
           error: error.stack || error,
         });
