@@ -26,7 +26,7 @@ export const registerChatEvents = (io) => {
     logger.info('Socket connected', {
       socketId: socket.id,
       userId,
-      name: socket.user.name,
+      name: socket.user.username,
       role: socket.user.role,
     });
 
@@ -44,7 +44,7 @@ export const registerChatEvents = (io) => {
     if (onlineUsers.get(userId).size === 1) {
       socket.broadcast.emit('user_online', {
         userId,
-        name: socket.user.name,
+        name: socket.user.username,
         role: socket.user.role,
         timestamp: new Date(),
       });
@@ -52,7 +52,7 @@ export const registerChatEvents = (io) => {
 
     logger.info('User online', {
       userId,
-      name: socket.user.name,
+      name: socket.user.username,
       tabs: onlineUsers.get(userId).size,
     });
 
@@ -325,7 +325,7 @@ export const registerChatEvents = (io) => {
             message: 'Room not found',
           });
         }
-        const sender = await room.participants.find(
+        const sender = room.participants.find(
           (p) => p.userId === senderId,
         );
 
@@ -354,14 +354,13 @@ export const registerChatEvents = (io) => {
         });
 
         const messageData = {
-          messageId: message._id.toString(),
+          _id: message._id.toString(),
           roomCode,
-          senderId,
           content,
           imageUrl,
           type,
-          sender: {
-            userId: sender.userId,
+          senderId: {
+            _id: sender.userId,
             username: sender.username,
             role: sender.role,
           },
@@ -428,7 +427,7 @@ export const registerChatEvents = (io) => {
 
               await sendEmailNotification({
                 recipientId,
-                title: `Tin nhắn mới từ ${sender.name}`,
+                title: `Tin nhắn mới từ ${sender.username}`,
                 message: notificationMessage,
                 data: {
                   roomCode,
@@ -489,7 +488,12 @@ export const registerChatEvents = (io) => {
         }
 
         // Broadcast message to room
-        io.to(roomCode).emit('new_message', messageData);
+        for (const participant of room.participants) {
+          io.to(`user:${participant.userId}`).emit(
+            "new_message",
+            messageData
+          );
+        }
 
         socket.emit('message_sent', { success: true, messageId: message._id });
 

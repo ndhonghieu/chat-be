@@ -21,6 +21,7 @@ export const createRoom = asyncHandler(async (req, res) => {
 
   logger.info('Create room request', {
     userId: user?.userId,
+    username: user?.name,
     role: user?.role,
     participantsCount: participants.length,
   });
@@ -51,14 +52,14 @@ export const createRoom = asyncHandler(async (req, res) => {
     case 'User':
       newParticipants.push({
         userId: user.userId,
-        name: user.name,
+        username: user.name,
         role: user.role,
         isGuest: user.isGuest,
       });
       if (assignedStaff) {
         newParticipants.push({
           userId: assignedStaff._id,
-          name: assignedStaff.name,
+          username: assignedStaff.username,
           role: 'Staff',
         });
         message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
@@ -87,14 +88,14 @@ export const createRoom = asyncHandler(async (req, res) => {
       invitedUsers.forEach((u) => {
         newParticipants.push({
           userId: u._id,
-          name: u.name,
+          username: u.username,
           role: u.role,
         });
       });
 
       newParticipants.push({
         userId,
-        name: user.name,
+        username: user.name,
         role: user.role,
         isGuest: user.isGuest,
       });
@@ -237,7 +238,7 @@ export const getRoomInfo = asyncHandler(async (req, res) => {
 
   const participantsData = room.participants.map((p) => ({
     userId: p.userId,
-    name: p.name,
+    username: p.username,
     role: p.role,
     avatar: p.userId.avatar || null,
   }));
