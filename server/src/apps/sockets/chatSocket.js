@@ -544,8 +544,15 @@ export const registerChatEvents = (io) => {
           });
         }
 
+        if (message.type !== 'text') {
+          return socket.emit('error', {
+            event: 'edit_message',
+            message: 'Only text messages can be edited',
+          });
+        }
+
         // Xác thực quyền sở hữu
-        if (message.senderId !== socket.user.userId) {
+        if (message.senderId.toString() !== socket.user.userId.toString()) {
           return socket.emit('error', {
             event: 'edit_message',
             message: 'You can only edit your own messages',
@@ -582,8 +589,8 @@ export const registerChatEvents = (io) => {
           content: message.content,
           type: message.type,
           imageUrl: message.imageUrl,
-          sender: {
-            userId: message.senderId._id,
+          senderId: {
+            _id: message.senderId._id,
             name: message.senderId.name,
             role: message.senderId.role,
           },
@@ -597,15 +604,14 @@ export const registerChatEvents = (io) => {
         io.to(roomCode).emit('message_updated', updatedMessageData);
 
         logger.info('Message edited', {
-          messageId,
+          updatedMessageData,
           roomCode,
           editorId: socket.user.userId,
         });
       } catch (error) {
         logger.error('Edit message failed', {
-          messageId,
-          roomCode,
-          error,
+          message: error.message,
+          stack: error.stack,
         });
 
         socket.emit('error', {
@@ -712,7 +718,7 @@ export const registerChatEvents = (io) => {
         }
 
         io.to(roomCode).emit('message_deleted', {
-          messageId,
+          message,
           roomCode,
           deletedBy: {
             userId: user.userId,
@@ -721,14 +727,13 @@ export const registerChatEvents = (io) => {
         });
 
         logger.warn('Message deleted', {
-          messageId,
+          message,
           roomCode,
           deletedBy: user.userId,
         });
       }
       catch (error) {
         logger.error('Delete message failed', {
-          messageId,
           roomCode,
           error,
         });

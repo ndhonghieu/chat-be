@@ -108,4 +108,16 @@ messageSchema.methods.getSeenByUsers = function () {
   }));
 };
 
+messageSchema.methods.editContent = function (newContent, userId) {
+  this.editHistory.push({
+    content: this.content,
+    editedAt: new Date(),
+    editedBy: userId,
+  });
+
+  this.content = newContent;
+  this.isEdited = true;
+  this.editedAt = new Date();
+};
+
 export const Message = mongoose.model('Message', messageSchema);
