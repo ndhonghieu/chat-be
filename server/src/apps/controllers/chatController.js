@@ -366,6 +366,7 @@ export const getUserConversations = asyncHandler(async (req, res) => {
               },
           timestamp: lastMessage.createdAt,
           isSeen: lastMessage.isSeen || false,
+          isDeleted: lastMessage.isDeleted || false,
         }
         : null;
 
