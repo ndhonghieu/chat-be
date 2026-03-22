@@ -13,21 +13,36 @@ dotenv.config();
 
 // Create HTTP server
 const server = http.createServer(app);
-
-// Connect to MongoDB
-await connectDB();
-
-// Connect to Redis
-await connectRedis();
-
-// Initialize Socket.IO with authentication
-await initSocketServer(server);
-initRateLimiters();
-
-// Start server
 const PORT = process.env.PORT || 4000;
-server.listen(PORT, () => {
-  logger.info(`Server running on port ${PORT}`);
-});
+
+const startServer = async () => {
+  await connectDB();
+
+  let redisReady = false;
+  try {
+    await connectRedis();
+    redisReady = true;
+  } catch (err) {
+    logger.warn('Redis unavailable, rate limiting disabled', { error: err.message });
+  }
+
+  if (redisReady) {
+    try {
+      initRateLimiters();
+      logger.info('Rate limiters initialized');
+    } catch (err) {
+      logger.warn('Rate limiters init failed', { error: err.message });
+    }
+  }
+
+  await initSocketServer(server, app);
+  server.listen(PORT, () => {
+    console.log(`🚀 Server is running on port ${PORT}`);
+    console.log(`🔌 Socket.IO is ready with JWT authentication`);
+    console.log(`📡 Listening at http://localhost:${PORT}`);
+  });
+};
+
+startServer();
 
 export default server;

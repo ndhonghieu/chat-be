@@ -1,12 +1,13 @@
 // server/src/apps/middlewares/socketAuth.js
 import { verifyAccessToken } from '../lib/jwt.js';
 import { logger } from '../lib/logger.js';
+import { User } from '../models/User.js';
 
 /**
  * Socket.IO Middleware để xác thực JWT
  * Middleware này sẽ chạy trước khi socket connection được thiết lập
  */
-export const socketAuthMiddleware = (socket, next) => {
+export const socketAuthMiddleware = async (socket, next) => {
   try {
     // Lấy token từ handshake
     // Client có thể gửi token qua 3 cách:
@@ -35,11 +36,15 @@ export const socketAuthMiddleware = (socket, next) => {
 
     // Verify token
     const decoded = verifyAccessToken(token);
+    // ← Query DB lấy name thật
+    const dbUser = await User.findById(decoded.sub).select('name username avatar').lean();
+
     // Lưu thông tin user vào socket để sử dụng sau này
     socket.user = {
       userId: decoded.sub,
       username: decoded.userName,
-      role: decoded.roles || 'User',
+      name: dbUser?.name || decoded.userName,
+      role: decoded.roles || 'Tenant',
       isGuest: decoded.isGuest || 'false',
     };
 
@@ -88,10 +93,11 @@ export const reAuthMiddleware = (socket, handler) => {
 
       // Cập nhật lại user info (nếu cần)
       socket.user = {
-        userId: decoded.sub,
+        userId: decoded.userId || decoded.sub,
         username: decoded.userName,
-        role: decoded.roles || 'User',
-        isGuest: decoded.isGuest || 'false',
+        name: decoded.userName,
+        role: decoded.roles || 'Tenant',
+        isGuest: decoded.isGuest || false,
       };
 
       // Thực thi handler gốc

@@ -12,7 +12,7 @@ import { logger } from '../apps/lib/logger.js';
  * @param {HttpServer} httpServer - HTTP server instance
  * @returns {Server} Socket.IO server instance
  */
-export const initSocketServer = async (httpServer) => {
+export const initSocketServer = async (httpServer, app) => {
   // ========================================
   // 1. CREATE SOCKET.IO SERVER
   // ========================================
@@ -29,6 +29,7 @@ export const initSocketServer = async (httpServer) => {
   logger.info('Socket.IO server created', {
     corsOrigin: process.env.CLIENT_URL || '*',
   });
+  app.set('io', io);
 
   // ========================================
   // 2. SETUP REDIS ADAPTER (OPTIONAL)

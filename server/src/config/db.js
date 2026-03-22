@@ -34,6 +34,7 @@ export const connectDB = async () => {
 // Lắng nghe các event của mongoose connection
 mongoose.connection.on('connected', () => {
   logger.info('Mongoose connection established');
+  console.log(`✅ MongoDB connected to: ${DBNAME}`);
 });
 
 mongoose.connection.on('error', (err) => {

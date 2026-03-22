@@ -1,6 +1,7 @@
 // src/apps/models/User.js
 import mongoose from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
+import bcrypt from 'bcryptjs';
 
 const userSchema = new mongoose.Schema(
   {
@@ -14,24 +15,48 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    email: {
+      type: String,
+      unique: true,
+      sparse: true, // Cho phép nhiều null (guest users)
+      lowercase: true,
+      trim: true,
+    },
+
+    password: {
+      type: String,
+      select: false,
+      minlength: 6,
+    },
+
+    isGuest: {
+      type: Boolean,
+      default: false,
+    },
+
+    branchId: {
+      type: mongoose.Schema.Types.Mixed, // String hoặc Array
+      default: null,
+    },
+
+    name: {
+      type: String,
+      trim: true,
+    },
+
     workday: {
-      type: [Date]
+      type: [Date],
     },
     status: {
       type: String,
-      enum: ["busy", "available"],
-      default: function () {
-        if (this && this.role === "Staff") {
-          return "available";
-        }
-        return undefined;
-      }
+      enum: ['busy', 'available', null],
+      default: null, // null cho tất cả user
     },
     // ROLE - QUAN TRỌNG cho JWT & Socket Auth
     role: {
       type: String,
-      enum: ['User', 'Manager', 'Staff', 'Host', 'System'],
-      default: 'User',
+      enum: ['Tenant', 'Manager', 'Staff', 'Host', 'System'],
+      default: 'Tenant',
       required: true,
       index: true, //
     },
@@ -50,11 +75,27 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    lastSeen: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
-    _id: false,
   },
 );
+
+// ✅ THÊM pre-save hook để hash password
+userSchema.pre('save', async function (next) {
+  if (!this.isModified('password') || !this.password) return next();
+  this.password = await bcrypt.hash(this.password, 12);
+  next();
+});
+
+// ✅ THÊM method comparePassword
+userSchema.methods.comparePassword = async function (candidatePassword) {
+  if (!this.password) return false;
+  return bcrypt.compare(candidatePassword, this.password);
+};
 
 export const User = mongoose.model('User', userSchema);

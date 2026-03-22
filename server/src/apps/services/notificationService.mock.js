@@ -1,18 +1,15 @@
 // server/src/apps/lib/notificationService.mock.js
 import { Notification } from '../models/Notification.js';
 
-export const sendPushNotification = async ({
-  recipientId,
-  title,
-  message,
-  data = {},
-}) => {
+export const sendPushNotification = async ({ recipientId, title, message, data = {} }) => {
   const notification = await Notification.create({
     recipientId,
     channel: 'PUSH',
     title,
     message,
     data,
+    status: 'SENT',
+    sentAt: new Date(),
   });
 
   // MOCK: giả lập gửi push – chỉ log ra console
@@ -23,25 +20,18 @@ export const sendPushNotification = async ({
     data,
   });
 
-  notification.status = 'SENT';
-  notification.sentAt = new Date();
-  await notification.save();
-
   return notification;
 };
 
-export const sendEmailNotification = async ({
-  recipientId,
-  title,
-  message,
-  data = {},
-}) => {
+export const sendEmailNotification = async ({ recipientId, title, message, data = {} }) => {
   const notification = await Notification.create({
     recipientId,
     channel: 'EMAIL',
     title,
     message,
     data,
+    status: 'SENT',
+    sentAt: new Date(),
   });
 
   // MOCK: giả lập gửi email – log ra console
@@ -51,10 +41,6 @@ export const sendEmailNotification = async ({
     body: message,
     data,
   });
-
-  notification.status = 'SENT';
-  notification.sentAt = new Date();
-  await notification.save();
 
   return notification;
 };

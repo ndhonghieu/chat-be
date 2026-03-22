@@ -1,7 +1,7 @@
-import { useEffect, useCallback, useRef } from "react";
-import socket from "../services/socket";
-import { useChatStore } from "../store/chatStore";
-import { useAuth } from "./useAuth";
+import { useEffect, useCallback, useRef } from 'react';
+import socket from '../services/socket';
+import { useChatStore } from '../store/chatStore';
+import { useAuth } from './useAuth';
 
 export const useChatSocket = (roomCode) => {
   const {
@@ -28,20 +28,19 @@ export const useChatSocket = (roomCode) => {
     currentRoomRef.current = roomCode;
   }, [roomCode]);
 
-
   // global listeners
   useEffect(() => {
-    console.log("Socket listener registered");
+    console.log('Socket listener registered');
 
     // đảm bảo không thêm listener trùng
-    socket.off("new_message");
-    socket.off("new_message_notification");
-    socket.off("user_typing");
-    socket.off("user_stop_typing");
-    socket.off("messages_seen");
-    socket.off("user_joined");
-    socket.off("user_left");
-    socket.off("room_closed");
+    socket.off('new_message');
+    socket.off('new_message_notification');
+    socket.off('user_typing');
+    socket.off('user_stop_typing');
+    socket.off('messages_seen');
+    socket.off('user_joined');
+    socket.off('user_left');
+    socket.off('room_closed');
     // socket.off("user_online");
     // socket.off("user_offline");
 
@@ -78,12 +77,10 @@ export const useChatSocket = (roomCode) => {
     // room event
     const handleUserJoined = (data) => {
       console.log('user join');
-
     };
 
     const handleUserLeft = (data) => {
       console.log('leave room');
-
     };
 
     const handleRoomClosed = (data) => {
@@ -91,7 +88,7 @@ export const useChatSocket = (roomCode) => {
       //   type: "info",
       //   message: data.message,
       // });
-    }
+    };
 
     // user status online/offline
     // const handleUserOnline = (u) => {
@@ -109,35 +106,35 @@ export const useChatSocket = (roomCode) => {
     // };
 
     // Set up listeners
-    socket.on("new_message", handleNewMessage);
-    socket.on("new_message_notification", handleNewMessageNotification);
+    socket.on('new_message', handleNewMessage);
+    socket.on('new_message_notification', handleNewMessageNotification);
 
-    socket.on("user_typing", handleTyping);
-    socket.on("user_stop_typing", handleStopTyping);
+    socket.on('user_typing', handleTyping);
+    socket.on('user_stop_typing', handleStopTyping);
 
-    socket.on("messages_seen", handleSeenMessages);
+    socket.on('messages_seen', handleSeenMessages);
 
-    socket.on("user_joined", handleUserJoined);
-    socket.on("user_left", handleUserLeft);
+    socket.on('user_joined', handleUserJoined);
+    socket.on('user_left', handleUserLeft);
 
-    socket.on("room_closed", handleRoomClosed);
+    socket.on('room_closed', handleRoomClosed);
 
     // socket.on("user_online", handleUserOnline);
     // socket.on("user_offline", handleUserOffline);
 
     return () => {
-      socket.off("new_message", handleNewMessage);
-      socket.off("new_message_notification", handleNewMessageNotification);
+      socket.off('new_message', handleNewMessage);
+      socket.off('new_message_notification', handleNewMessageNotification);
 
-      socket.off("user_typing", handleTyping);
-      socket.off("user_stop_typing", handleStopTyping);
+      socket.off('user_typing', handleTyping);
+      socket.off('user_stop_typing', handleStopTyping);
 
-      socket.off("messages_seen", handleSeenMessages);
+      socket.off('messages_seen', handleSeenMessages);
 
-      socket.off("user_joined", handleUserJoined);
-      socket.off("user_left", handleUserLeft);
+      socket.off('user_joined', handleUserJoined);
+      socket.off('user_left', handleUserLeft);
 
-      socket.off("room_closed", handleRoomClosed);
+      socket.off('room_closed', handleRoomClosed);
 
       // socket.off("user_online", handleUserOnline);
       // socket.off("user_offline", handleUserOffline);
@@ -146,35 +143,38 @@ export const useChatSocket = (roomCode) => {
   }, []);
 
   // send message
-  const sendMessage = useCallback(async (msg) => {
-    if (!msg.roomCode) return;
+  const sendMessage = useCallback(
+    async (msg) => {
+      if (!msg.roomCode) return;
 
-    // Text message: kiểm tra content
-    if (msg.type === "text" && !msg.content?.trim()) return;
-    if (msg.type === "image" && !msg.imageUrl) return;
+      // Text message: kiểm tra content
+      if (msg.type === 'text' && !msg.content?.trim()) return;
+      if (msg.type === 'image' && !msg.imageUrl) return;
 
-    socket.emit("send_message", msg);
+      socket.emit('send_message', msg);
 
-    // reorder room khi user gửi tin
-    moveRoomToTop(msg.roomCode);
-  }, [moveRoomToTop]);
+      // reorder room khi user gửi tin
+      moveRoomToTop(msg.roomCode);
+    },
+    [moveRoomToTop],
+  );
 
   // typing
   const sendTyping = () => {
     if (!currentRoomRef.current) return;
-    socket.emit("typing", currentRoomRef.current);
+    socket.emit('typing', currentRoomRef.current);
   };
 
   const stopTyping = () => {
     if (!currentRoomRef.current) return;
-    socket.emit("stop_typing", currentRoomRef.current);
+    socket.emit('stop_typing', currentRoomRef.current);
   };
 
   // seen message
   const markMessagesAsSeen = useCallback((messageIds) => {
     if (!currentRoomRef.current || !messageIds?.length) return;
 
-    socket.emit("read_message", {
+    socket.emit('read_message', {
       roomCode: currentRoomRef.current,
       messageIds,
     });
@@ -184,7 +184,7 @@ export const useChatSocket = (roomCode) => {
   const leaveRoom = () => {
     const room = currentRoomRef.current;
     if (room) {
-      socket.emit("leave_room", room);
+      socket.emit('leave_room', room);
       currentRoomRef.current = null;
       setCurrentRoom(null);
     }
@@ -197,11 +197,11 @@ export const useChatSocket = (roomCode) => {
 
       // Leave room cũ nếu khác room mới
       if (currentRoomRef.current && currentRoomRef.current !== roomCode) {
-        socket.emit("leave_room", currentRoomRef.current);
+        socket.emit('leave_room', currentRoomRef.current);
       }
 
       // join room mới
-      socket.emit("join_room", roomCode);
+      socket.emit('join_room', roomCode);
       currentRoomRef.current = roomCode;
 
       // Cập nhật store để ChatWindow render
@@ -211,19 +211,19 @@ export const useChatSocket = (roomCode) => {
       fetchMessages(roomCode);
 
       const messageIds = messages
-        .filter(msg => !msg.seenBy?.some(s => s.userId === user.userId))
-        .map(msg => msg._id);
+        .filter((msg) => !msg.seenBy?.some((s) => s.userId === user.userId))
+        .map((msg) => msg._id);
 
-      console.log(
-        messageIds
-      );
+      console.log(messageIds);
 
       if (messageIds.length > 0) {
         markMessagesAsSeen(messageIds);
       }
       // Update rooms list:
       fetchRooms(user?.userId);
-    }, [fetchMessages, fetchRooms, markMessagesAsSeen, messages, setCurrentRoom, user.userId]);
+    },
+    [fetchMessages, fetchRooms, markMessagesAsSeen, messages, setCurrentRoom, user.userId],
+  );
 
   return { sendMessage, joinRoom, leaveRoom, sendTyping, stopTyping, markMessagesAsSeen };
 };

@@ -22,7 +22,7 @@ const messageSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['text', 'image'],
+      enum: ['text', 'image', 'system'],
       default: 'text',
     },
     imageUrl: {
@@ -108,13 +108,17 @@ messageSchema.methods.getSeenByUsers = function () {
   }));
 };
 
-messageSchema.methods.editContent = function (newContent, userId) {
-  this.editHistory.push({
-    content: this.content,
-    editedAt: new Date(),
-    editedBy: userId,
-  });
+messageSchema.virtual('sender', {
+  ref: 'User',
+  localField: 'senderId',
+  foreignField: '_id',
+  justOne: true,
+});
+messageSchema.set('toObject', { virtuals: true });
+messageSchema.set('toJSON', { virtuals: true });
 
+messageSchema.methods.editContent = function (newContent, editedBy) {
+  this.editHistory.push({ content: this.content, editedAt: new Date(), editedBy });
   this.content = newContent;
   this.isEdited = true;
   this.editedAt = new Date();
