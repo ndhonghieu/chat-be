@@ -13,6 +13,16 @@ export const initRateLimiters = () => {
       },
     }),
 
+    guestInitLimiter: createRedisLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: 10,
+      prefix: 'rl:guest-init',
+      message: {
+        success: false,
+        message: 'Too many requests. Please try again later.',
+      },
+    }),
+
     createRoomLimiter: createRedisLimiter({
       windowMs: 10 * 60 * 1000, // 10 minutes
       max: 5, // limit each user to 5 room creation requests per windowMs
@@ -20,7 +30,7 @@ export const initRateLimiters = () => {
       message: {
         success: false,
         message: 'Too many rooms created. Please wait before creating a new room.',
-      }
+      },
     }),
 
     uploadImageLimiter: createRedisLimiter({
@@ -30,7 +40,7 @@ export const initRateLimiters = () => {
       message: {
         success: false,
         message: 'Too many image uploads. Please wait before uploading more images.',
-      }
+      },
     }),
 
     createMessageLimiter: createRedisLimiter({
