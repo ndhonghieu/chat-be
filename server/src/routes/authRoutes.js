@@ -1,24 +1,17 @@
-// routes/authRoutes.js
 import express from 'express';
-import {
-  loginController,
-  refreshTokenController,
-  logoutController,
-  createGuestToken,
-} from '../apps/controllers/authController.js';
+import { createGuestToken } from '../apps/controllers/authController.js';
+import { getRateLimiters } from '../apps/middlewares/rateLimit.js';
 
 const router = express.Router();
 
-// POST /api/auth/login
-router.post('/login', loginController);
-
-// POST /api/auth/refresh
-router.post('/refresh', refreshTokenController);
-
-// POST /api/auth/logout
-router.post('/logout', logoutController);
-
 // POST /api/auth/guest-init
-router.post('/guest-init', createGuestToken)
+router.post(
+  '/guest-init',
+  (req, res, next) => {
+    const { guestInitLimiter } = getRateLimiters();
+    guestInitLimiter(req, res, next);
+  },
+  createGuestToken,
+);
 
 export default router;

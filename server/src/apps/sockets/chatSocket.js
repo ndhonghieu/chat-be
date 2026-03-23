@@ -493,10 +493,14 @@ export const registerChatEvents = (io) => {
             message: 'Room not found',
           });
         }
-        const sender = await room.participants.find((p) => p.userId === senderId);
-
-        // Xác thực quyền truy cập phòng
-        const access = await checkRoomAccess(roomCode, sender);
+        const sender = room.participants.find((p) => p.userId === senderId);
+        if (!sender) {
+          return socket.emit('error_message', {
+            event: 'send_message',
+            message: 'You are not a participant of this room',
+          });
+        }
+        const access = await checkRoomAccess(roomCode, socket.user);
         if (!access.allowed) {
           logger.warn('Access denied', {
             roomCode,

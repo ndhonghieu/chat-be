@@ -1,459 +1,228 @@
-import { Room } from '../models/Room.js';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { ApiError } from '../lib/ApiError.js';
+import { ApiResponse } from '../lib/ApiResponse.js';
+import {
+  createRoomService,
+  getUserConversationsService,
+  getRoomInfoService,
+  countUnseenService,
+  getWaitingRoomsService,
+  acceptRoomService,
+  inviteParticipantService,
+  softDeleteRoomService,
+  archiveRoomService,
+  unarchiveRoomService,
+  restoreDeletedRoomService,
+} from '../services/room.service.js';
 import { User } from '../models/User.js';
-import { Message } from '../models/Message.js';
-import { checkRoomAccess } from '../lib/roomAccess.js';
-import { asyncHandler, AppError } from '../middlewares/errorHandler.js';
-import { logger } from '../lib/logger.js';
 
 /**
  * POST /api/chat/room
- * Tạo room mới
  */
 export const createRoom = asyncHandler(async (req, res) => {
-  const { participants = [] } = req.body || {};
+  const { participants = [], branchId, avatarMap = {} } = req.body || {};
   const { user } = req;
-  const { role, userId } = user;
-  let invitedUsers = [];
 
-  if (!user) {
-    throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
-  }
+  if (!user) throw ApiError.unauthorized();
 
-  logger.info('Create room request', {
-    userId: user?.userId,
-    username: user?.name,
-    role: user?.role,
-    participantsCount: participants.length,
-  });
+  const io = req.app.get('io');
+  const result = await createRoomService({ participants, user, io, branchId, avatarMap });
 
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
-  const endOfDay = new Date();
-  endOfDay.setHours(23, 59, 59, 999);
-
-  let newParticipants = [];
-  let message = '';
-
-  const availableStaff = await User.find({
-    role: 'Staff',
-    status: 'available',
-    workday: { $gte: startOfDay, $lte: endOfDay },
-  });
-
-  const assignedStaff = availableStaff.length > 0 ? availableStaff[0] : null;
-  if (assignedStaff) {
-    logger.info('Staff assigned to room', {
-      staffId: assignedStaff._id,
-      staffName: assignedStaff.name,
-    });
-  }
-
-  switch (role) {
-    case 'User':
-      newParticipants.push({
-        userId: user.userId,
-        username: user.name,
-        role: user.role,
-        isGuest: user.isGuest,
-      });
-      if (assignedStaff) {
-        newParticipants.push({
-          userId: assignedStaff._id,
-          username: assignedStaff.username,
-          role: 'Staff',
-        });
-        message = `Room created and staff (${assignedStaff.name}) assigned successfully`;
-      } else {
-        message = 'Room created, waiting for available staff';
-      }
-      break;
-
-    case 'Staff':
-    case 'Manager':
-    case 'Host': {
-      invitedUsers = await User.find({
-        _id: { $in: participants },
-        role:
-          role === 'Staff'
-            ? { $in: ['User', 'Host', 'Manager'] }
-            : role === 'Host'
-              ? { $in: ['User', 'Staff', 'Manager'] }
-              : { $in: ['User', 'Host', 'Staff'] },
-      });
-
-      if (!invitedUsers.length) {
-        throw new AppError('No valid user to add to the room', 400, 'INVALID_PARTICIPANTS');
-      }
-
-      invitedUsers.forEach((u) => {
-        newParticipants.push({
-          userId: u._id,
-          username: u.username,
-          role: u.role,
-        });
-      });
-
-      newParticipants.push({
-        userId,
-        username: user.name,
-        role: user.role,
-        isGuest: user.isGuest,
-      });
-
-      message = `Room created with ${invitedUsers.length} participant(s) added.`;
-      break;
-    }
-
-    default:
-      throw new AppError('Unsupported role for creating room', 400, 'UNSUPPORTED_ROLE');
-  }
-
-  if (newParticipants.length === 0) {
-    throw new AppError(
-      'Invalid request or unsupported role for creating room',
-      400,
-      'INVALID_REQUEST',
-    );
-  }
-
-  if (newParticipants.length > 4) {
-    throw new AppError('Room cannot have more than 4 participants', 400, 'ROOM_FULL');
-  }
-
-  const roomCode = `ROOM-${Date.now()}`;
-  const room = await Room.create({
-    roomCode,
-    participants: newParticipants,
-    createdBy: userId || newParticipants[0].userId,
-    status: assignedStaff ? 'active' : 'waiting',
-  });
-
-  logger.info('Room created successfully', {
-    roomCode,
-    createdBy: userId,
-    status: assignedStaff ? 'active' : 'waiting',
-    participants: newParticipants.map(p => ({
-      userId: p.userId,
-      role: p.role,
-    })),
-  });
-
-  const SYSTEM_USER_ID = '000000000000000000000000';
-
-  if (assignedStaff) {
-    await User.updateOne({ _id: assignedStaff._id }, { status: 'busy' });
-  }
-
-  const responseData = { room };
-  await Message.create({
-    roomCode,
-    senderId: SYSTEM_USER_ID,
-    content: message,
-    type: 'text',
-  });
-
-  logger.debug('System message created for room', {
-    roomCode,
-    content: message,
-  });
-
-  room.lastMessage = message;
-  await room.save();
-
-  return res.status(201).json({
-    success: true,
-    message,
-    data: responseData,
-  });
+  return result.isExisting
+    ? ApiResponse.ok(
+        res,
+        {
+          room: result.room,
+          initialMessage: result.initialMessage,
+          isExisting: true,
+        },
+        result.message,
+      )
+    : ApiResponse.created(
+        res,
+        {
+          room: result.room,
+          initialMessage: result.initialMessage,
+          isExisting: false,
+        },
+        result.message,
+      );
 });
 
 /**
  * GET /api/chat/room/:roomId
- * Lấy thông tin chi tiết của room
  */
 export const getRoomInfo = asyncHandler(async (req, res) => {
   const { roomId } = req.params;
-  const user = req.user;
+  const { user } = req;
 
-  if (!roomId) {
-    throw new AppError('roomId is required', 400, 'MISSING_ROOM_ID');
-  }
+  if (!roomId) throw ApiError.missingFields(['roomId']);
 
-  logger.info('Get room info request', {
+  const data = await getRoomInfoService({
     roomCode: roomId,
-    requesterId: user?.userId,
-    role: user?.role,
-  });
-
-  const room = await Room.findOne({ roomCode: roomId });
-
-  if (!room) {
-    throw new AppError('Room not found', 404, 'ROOM_NOT_FOUND');
-  }
-
-  const hasAccess = checkRoomAccess(roomId, user);
-
-  if (!hasAccess) {
-    logger.warn('Room access denied', {
-      roomCode: roomId,
-      userId: user.userId,
-      role: user.role,
-    });
-    throw new AppError('You do not have access to this room', 403, 'ACCESS_DENIED');
-  }
-
-
-  const participantCount = room.participants.length;
-  const roles = room.participants.map((p) => p.role);
-
-  const hasHost = roles.includes('host');
-  const hasStaff = roles.includes('staff');
-  const hasTenant = roles.includes('tenant');
-
-  let chatType = 'unknown';
-  let status = 'active';
-
-  if (participantCount === 1 && hasTenant) {
-    chatType = 'waiting';
-    status = 'waiting_for_staff';
-  } else if (participantCount === 2 && hasTenant && hasStaff) {
-    chatType = '1-1';
-    status = 'active';
-  } else if (participantCount === 3 && hasTenant && hasStaff && hasHost) {
-    chatType = 'group';
-    status = 'host_supporting';
-  } else if (participantCount === 2 && hasHost) {
-    chatType = '1-1-with-host';
-  } else {
-    chatType = 'custom';
-  }
-
-  const createdByData = room.createdBy
-    ? {
-      userId: room.createdBy._id,
-      name: room.createdBy.name,
-      role: room.createdBy.role,
-    }
-    : null;
-
-  const participantsData = room.participants.map((p) => ({
-    userId: p.userId,
-    username: p.username,
-    role: p.role,
-    avatar: p.userId.avatar || null,
-  }));
-
-  logger.debug('Room info retrieved', {
-    roomCode: room.roomCode,
-    participantCount,
-    chatType,
-    status,
-  });
-
-  return res.status(200).json({
-    success: true,
-    data: {
-      roomCode: room.roomCode,
-      chatType,
-      status,
-      participantCount,
-      maxParticipants: 3,
-      isFull: participantCount >= 3,
-      hasHost,
-      hasStaff,
-      hasTenant,
-      participants: participantsData,
-      createdBy: createdByData,
-      createdAt: room.createdAt,
-      updatedAt: room.updatedAt,
-    },
-  });
-});
-
-/**
- * GET /api/chat/conversations/:userId
- * Lấy danh sách conversations của user
- */
-export const getUserConversations = asyncHandler(async (req, res) => {
-  const user = req.user;
-
-  const targetUserId = req.params.userId || user.userId;
-
-  if (targetUserId !== user.userId && !['Host', 'Staff'].includes(user.role)) {
-    throw new AppError(
-      'You do not have permission to view these conversations',
-      403,
-      'PERMISSION_DENIED',
-    );
-  }
-
-  logger.info('Get user conversations', {
-    targetUserId,
-    requesterId: user.userId,
+    userId: user.userId,
     role: user.role,
   });
 
-  const role = user.role;
+  return ApiResponse.ok(res, data);
+});
 
-  if (!role || !['Host', 'Staff', 'User', 'Manager'].includes(role)) {
-    throw new AppError('Invalid user role', 403, 'INVALID_ROLE');
-  }
+/**
+ * GET /api/chat/conversations
+ */
+export const getUserConversations = asyncHandler(async (req, res) => {
+  const { user } = req;
+  const filter = req.query.filter || 'active';
 
-  const query = user.role === 'Host' ? {} : { 'participants.userId': targetUserId };
-
-  const rooms = await Room.find(query).sort({ updatedAt: -1 });
-
-  logger.debug('Conversations fetched', {
-    userId: targetUserId,
-    totalRooms: rooms.length,
+  const data = await getUserConversationsService({
+    userId: user.userId,
+    role: user.role,
+    filter,
   });
 
-  const conversations = await Promise.all(
-    rooms.map(async (room) => {
-      const participantCount = room.participants.length;
-
-      let chatType = 'unknown';
-      if (participantCount === 1) chatType = 'waiting';
-      else if (participantCount === 2) chatType = '1-1';
-      else if (participantCount === 3) chatType = 'group';
-
-      const unseenCount = await Message.countDocuments({
-        roomCode: room.roomCode,
-        senderId: { $ne: targetUserId },
-        seenBy: {
-          $not: {
-            $elemMatch: { userId: targetUserId },
-          },
-        },
-      });
-
-      const guestParticipant = room.participants.find((p) => p.isGuest === true);
-
-      const lastMessage = await Message.findOne({
-        roomCode: room.roomCode,
-      })
-        .sort({ createdAt: -1 })
-        .populate('senderId', 'username role avatar')
-        .lean();
-
-      const lastMessageData = lastMessage
-        ? {
-          messageId: lastMessage._id,
-          content: lastMessage.content,
-          contentPreview:
-            lastMessage.content.length > 100
-              ? lastMessage.content.substring(0, 97) + '...'
-              : lastMessage.content,
-          type: lastMessage.type || 'text',
-          sender: lastMessage.senderId
-            ? {
-              userId: lastMessage.senderId._id,
-              username: lastMessage.senderId.username,
-              role: lastMessage.senderId.role,
-              avatar: lastMessage.senderId.avatar || null,
-            }
-            : guestParticipant
-              ? {
-                userId: guestParticipant.userId,
-                username: guestParticipant.username,
-                role: guestParticipant.role || 'User',
-                avatar: guestParticipant.avatar || null,
-              }
-              : {
-                username: 'System',
-                role: 'System',
-                avatar: null,
-              },
-          timestamp: lastMessage.createdAt,
-          isSeen: lastMessage.isSeen || false,
-          isDeleted: lastMessage.isDeleted || false,
-        }
-        : null;
-
-      return {
-        roomCode: room.roomCode,
-        chatType,
-        status: room.status || 'active',
-        participantCount,
-        participants: room.participants,
-        lastMessage: lastMessageData,
-        unseenCount,
-        createdBy: room.createdBy,
-        createdAt: room.createdAt,
-        updatedAt: room.updatedAt,
-      };
-    }),
-  );
-
-  logger.info('Conversations response ready', {
-    userId: targetUserId,
-    totalConversations: conversations.length,
-    totalUnseen: conversations.reduce((sum, c) => sum + c.unseenCount, 0),
-  });
-
-  conversations.sort((a, b) => {
-    const timeA = a.lastMessage?.timestamp?.getTime() || 0;
-    const timeB = b.lastMessage?.timestamp?.getTime() || 0;
-    return timeB - timeA;
-  });
-
-  return res.status(200).json({
-    success: true,
-    message: 'Conversations retrieved successfully',
-    data: {
-      userId: targetUserId,
-      conversations,
-      total: conversations.length,
-      totalUnseen: conversations.reduce((sum, conv) => sum + conv.unseenCount, 0),
-    },
-  });
+  return ApiResponse.ok(res, { userId: user.userId, ...data });
 });
 
 /**
  * GET /api/chat/unseen/total/:userId
- * Đếm tổng số tin nhắn chưa đọc
  */
 export const countUnseenAll = asyncHandler(async (req, res) => {
   const { userId: paramUserId } = req.params;
-  const tokenUserId = req.user && (req.user.userId || req.user._id);
-  const requesterRole = req.user && req.user.role;
+  const tokenUserId = req.user?.userId || req.user?._id;
 
-  logger.info('Count unseen messages request', {
-    paramUserId,
-    requesterId: tokenUserId,
-    role: requesterRole,
+  if (!tokenUserId) throw ApiError.unauthorized();
+  if (!paramUserId) throw ApiError.missingFields(['userId']);
+
+  if (tokenUserId !== paramUserId && !['Host', 'Staff'].includes(req.user?.role)) {
+    throw ApiError.forbidden();
+  }
+
+  const totalUnseen = await countUnseenService({ userId: paramUserId });
+
+  return ApiResponse.ok(res, { totalUnseen });
+});
+
+/**
+ * GET /api/chat/queue — Staff xem danh sách phòng đang chờ
+ */
+export const getQueueRooms = asyncHandler(async (req, res) => {
+  const { user } = req;
+
+  if (user.role !== 'Staff') throw ApiError.staffOnly();
+
+  // branchId của Staff lưu trong User model
+  const staffUser = await User.findById(user.userId).lean();
+  const branchIds = staffUser?.branchId
+    ? Array.isArray(staffUser.branchId)
+      ? staffUser.branchId
+      : [staffUser.branchId]
+    : [];
+
+  const rooms = await getWaitingRoomsService({ branchIds });
+
+  return ApiResponse.ok(res, { rooms, total: rooms.length });
+});
+
+/**
+ * POST /api/chat/room/:roomCode/accept — Staff accept phòng waiting
+ */
+export const acceptRoom = asyncHandler(async (req, res) => {
+  const { roomCode } = req.params;
+  const { user } = req;
+
+  if (!roomCode) throw ApiError.missingFields(['roomCode']);
+
+  const room = await acceptRoomService({ roomCode, user });
+
+  const io = req.app.get('io');
+  if (io) {
+    io.to(roomCode).emit('room_accepted', {
+      roomCode,
+      staff: { userId: user.userId, name: user.name, role: 'Staff' },
+      timestamp: new Date(),
+    });
+    io.emit('queue_room_taken', { roomCode });
+  }
+
+  return ApiResponse.ok(res, { room }, 'Room accepted successfully');
+});
+
+export const inviteParticipant = asyncHandler(async (req, res) => {
+  const { roomCode } = req.params;
+  const { participantIds } = req.body;
+
+  // ← destructure room + systemMessages từ service
+  const { room, systemMessages } = await inviteParticipantService({
+    roomCode,
+    participantIds,
+    user: req.user,
   });
 
-  if (!tokenUserId) {
-    throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+  const io = req.app.get('io');
+  if (io) {
+    // Emit room_updated cho tất cả participants
+    for (const participant of room.participants) {
+      io.to(`user:${participant.userId}`).emit('room_updated', {
+        roomCode,
+        participants: room.participants,
+        updatedBy: { userId: req.user.userId, name: req.user.name },
+      });
+    }
+
+    // ← Emit system messages dùng data vừa tạo, không query lại
+    for (const sysMsg of systemMessages) {
+      const normalizedMsg = {
+        messageId: sysMsg._id.toString(),
+        _id: sysMsg._id.toString(),
+        roomCode,
+        senderId: 'system',
+        content: sysMsg.content,
+        type: 'system',
+        timestamp: sysMsg.createdAt,
+        createdAt: sysMsg.createdAt,
+      };
+      for (const participant of room.participants) {
+        io.to(`user:${participant.userId}`).emit('new_message', normalizedMsg);
+      }
+    }
+
+    // Notify người được mời
+    for (const participantId of participantIds) {
+      io.to(`user:${participantId}`).emit('room_invited', {
+        roomCode,
+        invitedBy: { userId: req.user.userId, name: req.user.name },
+        participants: room.participants,
+      });
+    }
   }
 
-  if (!paramUserId) {
-    throw new AppError('userId param is required', 400, 'MISSING_USER_ID');
-  }
+  return ApiResponse.ok(res, { room }, 'Invited successfully');
+});
 
-  if (tokenUserId !== paramUserId && !['host', 'staff'].includes(requesterRole)) {
-    throw new AppError('Forbidden: token user mismatch', 403, 'FORBIDDEN');
-  }
+export const softDeleteRoom = asyncHandler(async (req, res) => {
+  const { roomCode } = req.params;
+  const userId = req.user.userId;
+  const result = await softDeleteRoomService({ roomCode, userId });
+  return ApiResponse.ok(res, result, 'Room deleted');
+});
 
-  const rooms = await Room.find({ 'participants.userId': paramUserId }, { roomCode: 1 }).lean();
-  const roomCodes = rooms.map((r) => r.roomCode).filter(Boolean);
+export const archiveRoom = asyncHandler(async (req, res) => {
+  const { roomCode } = req.params;
+  const userId = req.user.userId;
+  const result = await archiveRoomService({ roomCode, userId });
+  return ApiResponse.ok(res, result, 'Room archived');
+});
 
-  if (!roomCodes || roomCodes.length === 0) {
-    logger.debug('No rooms found for unseen count', { userId: paramUserId });
-    return res.status(200).json({ success: true, totalUnseen: 0 });
-  }
+export const unarchiveRoom = asyncHandler(async (req, res) => {
+  const { roomCode } = req.params;
+  const userId = req.user.userId;
+  await unarchiveRoomService({ roomCode, userId });
+  return ApiResponse.ok(res, { success: true }, 'Room unarchived');
+});
 
-  const totalUnseen = await Message.countDocuments({
-    roomCode: { $in: roomCodes },
-    senderId: { $ne: paramUserId },
-    'seenBy.userId': { $nin: paramUserId },
-  });
-
-  logger.info('Total unseen messages counted', {
-    userId: paramUserId,
-    totalUnseen,
-  });
-
-  return res.status(200).json({ success: true, totalUnseen });
+export const restoreDeletedRoom = asyncHandler(async (req, res) => {
+  const { roomCode } = req.params;
+  const userId = req.user.userId;
+  await restoreDeletedRoomService({ roomCode, userId });
+  return ApiResponse.ok(res, { success: true }, 'Room restored');
 });
