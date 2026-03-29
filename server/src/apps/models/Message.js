@@ -80,6 +80,13 @@ const messageSchema = new mongoose.Schema(
       index: true,
     },
 
+    replyTo: {
+      messageId: { type: String, default: null },
+      content: { type: String, default: null },
+      senderName: { type: String, default: null },
+      type: { type: String, default: 'text' },
+    },
+
     deletedAt: {
       type: Date,
       default: null,

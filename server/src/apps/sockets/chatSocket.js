@@ -458,7 +458,7 @@ export const registerChatEvents = (io) => {
     // ========================================
     socket.on('send_message', async (data) => {
       try {
-        const { roomCode, content, type, imageUrl } = data;
+        const { roomCode, content, type, imageUrl, replyTo } = data;
         const senderId = socket.user.userId;
 
         if (!roomCode) {
@@ -521,6 +521,7 @@ export const registerChatEvents = (io) => {
           type,
           imageUrl: type === 'image' ? imageUrl : null,
           isSeen: false,
+          replyTo: replyTo || null,
         });
 
         await Room.updateOne(
@@ -563,6 +564,7 @@ export const registerChatEvents = (io) => {
           createdAt: message.createdAt,
           timestamp: message.createdAt,
           isSeen: false,
+          replyTo: message.replyTo || null,
         };
 
         // ========================================
@@ -680,6 +682,28 @@ export const registerChatEvents = (io) => {
 
         // Broadcast message to room
         io.to(roomCode).emit('new_message', messageData);
+
+        // emit new_message to all participants by user channel for user online realtime list room in sidebar
+        for (const participant of room.participants) {
+          const recipientId = participant.userId;
+          if (recipientId === senderId) continue;
+
+          const recipientSockets = onlineUsers.get(recipientId);
+          if (!recipientSockets || recipientSockets.size === 0) continue;
+
+          // Chỉ emit nếu người đó KHÔNG đang xem room này
+          let isViewingInAnyTab = false;
+          for (const sid of recipientSockets) {
+            if (activeRooms.has(sid) && activeRooms.get(sid).has(roomCode)) {
+              isViewingInAnyTab = true;
+              break;
+            }
+          }
+
+          if (!isViewingInAnyTab) {
+            io.to(`user:${recipientId}`).emit('new_message', messageData);
+          }
+        }
 
         socket.emit('message_sent', { success: true, messageId: message._id });
 
