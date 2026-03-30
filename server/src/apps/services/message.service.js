@@ -343,3 +343,40 @@ export const getMessageEditHistoryService = async ({ messageId, userId, role }) 
     createdAt: message.createdAt,
   };
 };
+
+export const searchMessagesService = async ({ roomCode, userId, role, keyword, limit = 20 }) => {
+  const room = await Room.findOne({ roomCode }).lean();
+  if (!room) throw ApiError.roomNotFound();
+
+  const isParticipant = room.participants.some((p) => p.userId === userId);
+  if (!isParticipant && role !== 'Host') throw ApiError.accessDenied();
+
+  if (!keyword?.trim()) return { messages: [], total: 0 };
+
+  const limitNum = Math.min(parseInt(limit) || 20, 50);
+
+  const messages = await Message.find({
+    roomCode,
+    type: 'text',
+    isDeleted: { $ne: true },
+    content: { $regex: keyword.trim(), $options: 'i' },
+  })
+    .sort({ createdAt: -1 })
+    .limit(limitNum)
+    .populate('senderId', 'username name role avatar')
+    .lean();
+
+  const avatarMap = Object.fromEntries(room.participants.map((p) => [p.userId, p.avatar || null]));
+
+  const results = messages.map((msg) => ({
+    ...msg,
+    senderId: {
+      ...msg.senderId,
+      avatar: avatarMap[msg.senderId?._id || msg.senderId] || null,
+    },
+  }));
+
+  logger.info('Search messages', { roomCode, userId, keyword, found: results.length });
+
+  return { messages: results.reverse(), total: results.length };
+};

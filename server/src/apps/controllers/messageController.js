@@ -9,6 +9,7 @@ import {
   markAllAsSeenService,
   getRoomUnreadCountService,
   getMessageEditHistoryService,
+  searchMessagesService,
 } from '../services/message.service.js';
 
 /**
@@ -128,6 +129,30 @@ export const getMessageEditHistory = asyncHandler(async (req, res) => {
     messageId,
     userId,
     role: user.role,
+  });
+
+  return ApiResponse.ok(res, data);
+});
+
+/**
+ * GET /api/chat/room/:roomId/messages/search
+ */
+export const searchMessages = asyncHandler(async (req, res) => {
+  const { roomId } = req.params;
+  const { keyword, limit } = req.query;
+  const { user } = req;
+
+  if (!roomId) throw ApiError.missingFields(['roomId']);
+  if (!keyword?.trim()) return ApiResponse.ok(res, { messages: [], total: 0 });
+
+  const userId = user.userId || user._id;
+
+  const data = await searchMessagesService({
+    roomCode: roomId,
+    userId,
+    role: user.role,
+    keyword,
+    limit,
   });
 
   return ApiResponse.ok(res, data);

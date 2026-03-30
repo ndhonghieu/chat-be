@@ -8,6 +8,7 @@ import {
   getUnreadCount,
   markRead,
   getMessageEditHistory,
+  searchMessages,
 } from '../apps/controllers/messageController.js';
 import {
   createRoom,
@@ -88,5 +89,6 @@ router.delete('/room/:roomCode', authenticate, softDeleteRoom);
 router.put('/room/:roomCode/archive', authenticate, archiveRoom);
 router.put('/room/:roomCode/unarchive', authenticate, unarchiveRoom);
 router.put('/room/:roomCode/restore', authenticate, restoreDeletedRoom);
+router.get('/room/:roomId/messages/search', authenticate, searchMessages);
 
 export default router;
