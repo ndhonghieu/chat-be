@@ -7,11 +7,13 @@ import {
 } from '../services/notificationService.mock.js';
 import { User } from '../models/User.js';
 import { logger } from '../lib/logger.js';
+import { checkMessageRateLimit } from '../middlewares/socketRateLimit.js';
 // ========================================
 // GLOBAL TRACKING MAPS
 // ========================================
 export const onlineUsers = new Map(); // userId -> Set of socketIds (support multiple tabs)
 export const activeRooms = new Map(); // socketId -> Set of roomCodes (per socket tracking)
+export const roomViewers = new Map(); // roomCode → Set of { userId, name, avatar }
 const typingTimeouts = new Map(); // "userId:roomCode" -> timeoutId
 
 // ========================================
@@ -46,6 +48,7 @@ export const registerChatEvents = (io) => {
         userId,
         name: socket.user.username,
         role: socket.user.role,
+        status: 'online',
         timestamp: new Date(),
       });
     }
@@ -54,6 +57,36 @@ export const registerChatEvents = (io) => {
       userId,
       name: socket.user.name,
       tabs: onlineUsers.get(userId).size,
+    });
+    // ========================================
+    // VIEWING ROOM — ai đang mở room này
+    // ========================================
+    socket.on('viewing_room', async (roomCode) => {
+      if (!roomCode) return;
+
+      if (!roomViewers.has(roomCode)) {
+        roomViewers.set(roomCode, new Map());
+      }
+
+      roomViewers.get(roomCode).set(userId, {
+        userId,
+        name: socket.user.name,
+        avatar: null, // FE sẽ resolve avatar từ participants
+      });
+
+      // Broadcast danh sách viewers cho room
+      const viewers = Array.from(roomViewers.get(roomCode).values());
+      io.to(roomCode).emit('room_viewers', { roomCode, viewers });
+    });
+
+    socket.on('stop_viewing_room', async (roomCode) => {
+      if (!roomCode) return;
+
+      if (roomViewers.has(roomCode)) {
+        roomViewers.get(roomCode).delete(userId);
+        const viewers = Array.from(roomViewers.get(roomCode).values());
+        io.to(roomCode).emit('room_viewers', { roomCode, viewers });
+      }
     });
     // ========================================
     // JOIN ROOM EVENT
@@ -461,6 +494,17 @@ export const registerChatEvents = (io) => {
         const { roomCode, content, type, imageUrl, replyTo } = data;
         const senderId = socket.user.userId;
 
+        // Rate limit check
+        const rateCheck = checkMessageRateLimit(senderId);
+        if (!rateCheck.allowed) {
+          return socket.emit('error_message', {
+            event: 'send_message',
+            message: `Bạn đang gửi quá nhanh. Vui lòng chờ ${rateCheck.retryAfter}s`,
+            code: 'RATE_LIMIT_EXCEEDED',
+            retryAfter: rateCheck.retryAfter,
+          });
+        }
+
         if (!roomCode) {
           logger.warn('send_message missing roomCode', { senderId });
           return socket.emit('error_message', {
@@ -523,6 +567,8 @@ export const registerChatEvents = (io) => {
           isSeen: false,
           replyTo: replyTo || null,
         });
+
+        await Room.updateOne({ roomCode }, { $set: { updatedAt: new Date() } });
 
         await Room.updateOne(
           { roomCode },
@@ -1372,6 +1418,14 @@ export const registerChatEvents = (io) => {
 
       if (activeRooms.has(socket.id)) {
         activeRooms.delete(socket.id);
+      }
+
+      for (const [roomCode, viewers] of roomViewers.entries()) {
+        if (viewers.has(userId)) {
+          viewers.delete(userId);
+          const updatedViewers = Array.from(viewers.values());
+          io.to(roomCode).emit('room_viewers', { roomCode, viewers: updatedViewers });
+        }
       }
 
       typingTimeouts.forEach((timeoutId, key) => {

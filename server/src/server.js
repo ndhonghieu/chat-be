@@ -7,6 +7,7 @@ import { initSocketServer } from './config/socket.js';
 import { connectRedis } from './config/redis.js';
 import { logger } from './apps/lib/logger.js';
 import { initRateLimiters } from './apps/middlewares/rateLimit.js';
+import { startRoomInactivityJob } from './apps/jobs/roomInactivityJob.js';
 
 // Load environment variables
 dotenv.config();
@@ -35,7 +36,8 @@ const startServer = async () => {
     }
   }
 
-  await initSocketServer(server, app);
+  const io = await initSocketServer(server, app);
+  startRoomInactivityJob(io);
   server.listen(PORT, () => {
     console.log(`🚀 Server is running on port ${PORT}`);
     console.log(`🔌 Socket.IO is ready with JWT authentication`);
