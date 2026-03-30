@@ -1375,6 +1375,73 @@ export const registerChatEvents = (io) => {
     });
 
     // ========================================
+    // UNSEND MESSAGE — trong giới hạn 2 phút
+    // ========================================
+    const UNSEND_LIMIT_MS = 2 * 60 * 1000; // 2 phút
+
+    socket.on('unsend_message', async (data) => {
+      try {
+        const { messageId, roomCode } = data;
+        const user = socket.user;
+
+        if (!messageId || !roomCode) {
+          return socket.emit('error_message', {
+            event: 'unsend_message',
+            message: 'messageId và roomCode là bắt buộc',
+          });
+        }
+
+        const message = await Message.findOne({
+          _id: messageId,
+          roomCode,
+          senderId: user.userId,
+          isDeleted: { $ne: true },
+          isUnsent: { $ne: true },
+        });
+
+        if (!message) {
+          return socket.emit('error_message', {
+            event: 'unsend_message',
+            message: 'Không tìm thấy tin nhắn hoặc bạn không có quyền',
+          });
+        }
+
+        // Kiểm tra giới hạn thời gian
+        const age = Date.now() - new Date(message.createdAt).getTime();
+        if (age > UNSEND_LIMIT_MS) {
+          return socket.emit('error_message', {
+            event: 'unsend_message',
+            message: 'Đã quá 2 phút, không thể thu hồi tin nhắn',
+            code: 'UNSEND_EXPIRED',
+          });
+        }
+
+        await Message.updateOne(
+          { _id: messageId },
+          {
+            $set: {
+              isUnsent: true,
+              unsentAt: new Date(),
+              content: '',
+              imageUrl: null,
+            },
+          },
+        );
+
+        io.to(roomCode).emit('message_unsent', {
+          messageId,
+          roomCode,
+          unsentBy: { userId: user.userId, name: user.name },
+        });
+
+        logger.info('Message unsent', { messageId, roomCode, userId: user.userId });
+      } catch (err) {
+        logger.error('Unsend message failed', { error: err });
+        socket.emit('error_message', { message: 'Không thể thu hồi tin nhắn' });
+      }
+    });
+
+    // ========================================
     // DISCONNECT EVENT
     // ========================================
     socket.on('disconnect', async (reason) => {

@@ -91,6 +91,17 @@ const messageSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    isUnsent: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
+    unsentAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );
