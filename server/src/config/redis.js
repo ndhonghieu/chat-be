@@ -6,14 +6,22 @@ export const redisClient = createClient({
   url: env.REDIS_URL,
   socket: {
     reconnectStrategy: (retries) => {
-      if (retries > 3) {
-        // ← Sau 3 lần thử, dừng reconnect
-        console.warn('Redis reconnect failed, giving up');
+      if (retries > 10) {
+        logger.warn('Redis reconnect failed after 10 retries, giving up');
         return false;
       }
-      return Math.min(retries * 1000, 3000);
+      return Math.min(retries * 1000, 5000);
     },
+    connectTimeout: 5000,
   },
+});
+
+redisClient.on('end', () => {
+  logger.warn('Redis connection ended');
+});
+
+redisClient.on('reconnecting', () => {
+  logger.info('Redis reconnecting...');
 });
 
 redisClient.on('connect', () => {
@@ -21,9 +29,20 @@ redisClient.on('connect', () => {
 });
 
 redisClient.on('error', (err) => {
-  logger.error('Redis error', {
-    error: err,
-  });
+  logger.error('Redis error', { error: err });
+});
+
+process.on('uncaughtException', (err) => {
+  if (err.code === 'ECONNRESET' || err.code === 'EHOSTUNREACH') {
+    logger.error('Uncaught Redis connection error, ignoring', { error: err.message });
+    return;
+  }
+  logger.error('Uncaught exception', { error: err });
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled rejection', { error: reason?.message || reason });
 });
 
 export const connectRedis = async () => {

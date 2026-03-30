@@ -565,6 +565,7 @@ export const registerChatEvents = (io) => {
           timestamp: message.createdAt,
           isSeen: false,
           replyTo: message.replyTo || null,
+          tempId: data.tempId || null,
         };
 
         // ========================================

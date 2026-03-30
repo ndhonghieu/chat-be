@@ -38,6 +38,14 @@ export const initSocketServer = async (httpServer, app) => {
     const pubClient = redisClient.duplicate();
     const subClient = redisClient.duplicate();
 
+    // ← Thêm error handler cho cả 2 client
+    pubClient.on('error', (err) => {
+      logger.error('Socket.IO Redis pubClient error', { error: err.message });
+    });
+    subClient.on('error', (err) => {
+      logger.error('Socket.IO Redis subClient error', { error: err.message });
+    });
+
     await Promise.all([pubClient.connect(), subClient.connect()]);
 
     io.adapter(createAdapter(pubClient, subClient));
