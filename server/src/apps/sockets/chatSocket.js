@@ -1177,6 +1177,157 @@ export const registerChatEvents = (io) => {
     });
 
     // ========================================
+    // PIN MESSAGE
+    // ========================================
+    socket.on('pin_message', async (data) => {
+      try {
+        const { roomCode, messageId } = data;
+        const userId = socket.user.userId;
+
+        if (!roomCode || !messageId) {
+          return socket.emit('error_message', {
+            event: 'pin_message',
+            message: 'roomCode and messageId are required',
+          });
+        }
+
+        const room = await Room.findOne({ roomCode });
+        if (!room) {
+          return socket.emit('error_message', { message: 'Room not found' });
+        }
+
+        const isParticipant = room.participants.some((p) => p.userId === userId);
+        if (!isParticipant) {
+          return socket.emit('error_message', { message: 'Not a participant' });
+        }
+
+        // Kiểm tra đã ghim chưa
+        const alreadyPinned = room.pinnedMessages.some((p) => p.messageId === messageId);
+        if (alreadyPinned) {
+          return socket.emit('error_message', { message: 'Message already pinned' });
+        }
+
+        // Tối đa 3 tin
+        if (room.pinnedMessages.length >= 3) {
+          return socket.emit('error_message', {
+            event: 'pin_message',
+            message: 'Chỉ được ghim tối đa 3 tin nhắn',
+          });
+        }
+
+        const message = await Message.findById(messageId);
+        if (!message || message.isDeleted) {
+          return socket.emit('error_message', { message: 'Message not found' });
+        }
+
+        const sender = room.participants.find((p) => p.userId === message.senderId?.toString());
+
+        const pinData = {
+          messageId,
+          content: message.content,
+          type: message.type,
+          pinnedBy: userId,
+          pinnedAt: new Date(),
+          senderId: message.senderId?.toString(),
+          senderName: sender?.name || sender?.username || 'Unknown',
+        };
+
+        await Room.updateOne({ roomCode }, { $push: { pinnedMessages: pinData } });
+
+        const pinner = room.participants.find((p) => p.userId === userId);
+        const SYSTEM_USER_ID = '000000000000000000000000';
+        const sysMsg = await Message.create({
+          roomCode,
+          senderId: SYSTEM_USER_ID,
+          content: `${pinner?.name || 'Ai đó'} đã ghim một tin nhắn`,
+          type: 'system',
+        });
+
+        io.to(roomCode).emit('new_message', {
+          _id: sysMsg._id.toString(),
+          messageId: sysMsg._id.toString(),
+          roomCode,
+          senderId: 'system',
+          content: sysMsg.content,
+          type: 'system',
+          timestamp: sysMsg.createdAt,
+          createdAt: sysMsg.createdAt,
+        });
+
+        io.to(roomCode).emit('message_pinned', {
+          roomCode,
+          pinnedMessage: pinData,
+          pinnedBy: { userId, name: socket.user.name },
+        });
+
+        logger.info('Message pinned', { roomCode, messageId, userId });
+      } catch (err) {
+        logger.error('Pin message failed', { error: err });
+        socket.emit('error_message', { message: 'Failed to pin message' });
+      }
+    });
+
+    // ========================================
+    // UNPIN MESSAGE
+    // ========================================
+    socket.on('unpin_message', async (data) => {
+      try {
+        const { roomCode, messageId } = data;
+        const userId = socket.user.userId;
+
+        if (!roomCode || !messageId) {
+          return socket.emit('error_message', {
+            event: 'unpin_message',
+            message: 'roomCode and messageId are required',
+          });
+        }
+
+        const room = await Room.findOne({ roomCode });
+        if (!room) {
+          return socket.emit('error_message', { message: 'Room not found' });
+        }
+
+        const isParticipant = room.participants.some((p) => p.userId === userId);
+        if (!isParticipant) {
+          return socket.emit('error_message', { message: 'Not a participant' });
+        }
+
+        await Room.updateOne({ roomCode }, { $pull: { pinnedMessages: { messageId } } });
+
+        const unpinner = room.participants.find((p) => p.userId === userId);
+        const SYSTEM_USER_ID = '000000000000000000000000';
+        const sysMsg = await Message.create({
+          roomCode,
+          senderId: SYSTEM_USER_ID,
+          content: `${unpinner?.name || 'Ai đó'} đã bỏ ghim một tin nhắn`,
+          type: 'system',
+        });
+
+        io.to(roomCode).emit('new_message', {
+          _id: sysMsg._id.toString(),
+          messageId: sysMsg._id.toString(),
+          roomCode,
+          senderId: 'system',
+          content: sysMsg.content,
+          type: 'system',
+          timestamp: sysMsg.createdAt,
+          createdAt: sysMsg.createdAt,
+        });
+
+        io.to(roomCode).emit('message_unpinned', {
+          roomCode,
+          messageId,
+          unpinnedBy: { userId, name: socket.user.name },
+        });
+
+        logger.info('Message unpinned', { roomCode, messageId, userId });
+      } catch (err) {
+        logger.error('Unpin message failed', { error: err });
+        socket.emit('error_message', { message: 'Failed to unpin message' });
+      }
+    });
+
+    // ========================================
     // DISCONNECT EVENT
     // ========================================
     socket.on('disconnect', async (reason) => {

@@ -34,6 +34,17 @@ const roomSchema = new mongoose.Schema(
       type: { type: String, default: 'text' },
       sentAt: { type: Date, default: null },
     },
+    pinnedMessages: [
+      {
+        messageId: { type: String, required: true },
+        content: { type: String },
+        type: { type: String, default: 'text' },
+        pinnedBy: { type: String, ref: 'User' },
+        pinnedAt: { type: Date, default: Date.now },
+        senderId: { type: String },
+        senderName: { type: String },
+      },
+    ],
     lastUpdated: { type: Date, default: Date.now },
   },
   { timestamps: true },
