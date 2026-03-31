@@ -59,7 +59,6 @@ const closeInactiveRoom = async (room) => {
       {
         $set: {
           status: 'closed',
-          'participants.$[].isLeave': true,
           'participants.$[].isOnline': false,
         },
       },

@@ -730,28 +730,6 @@ export const registerChatEvents = (io) => {
         // Broadcast message to room
         io.to(roomCode).emit('new_message', messageData);
 
-        // emit new_message to all participants by user channel for user online realtime list room in sidebar
-        for (const participant of room.participants) {
-          const recipientId = participant.userId;
-          if (recipientId === senderId) continue;
-
-          const recipientSockets = onlineUsers.get(recipientId);
-          if (!recipientSockets || recipientSockets.size === 0) continue;
-
-          // Chỉ emit nếu người đó KHÔNG đang xem room này
-          let isViewingInAnyTab = false;
-          for (const sid of recipientSockets) {
-            if (activeRooms.has(sid) && activeRooms.get(sid).has(roomCode)) {
-              isViewingInAnyTab = true;
-              break;
-            }
-          }
-
-          if (!isViewingInAnyTab) {
-            io.to(`user:${recipientId}`).emit('new_message', messageData);
-          }
-        }
-
         socket.emit('message_sent', { success: true, messageId: message._id });
 
         logger.info('send_message success', {
@@ -1439,6 +1417,47 @@ export const registerChatEvents = (io) => {
         logger.error('Unsend message failed', { error: err });
         socket.emit('error_message', { message: 'Không thể thu hồi tin nhắn' });
       }
+    });
+
+    // ========================================
+    // WEBRTC SIGNALING
+    // ========================================
+    socket.on('call_request', async ({ roomCode, callType }) => {
+      const caller = {
+        userId,
+        name: socket.user.name,
+        avatar: null,
+      };
+      socket.to(roomCode).emit('incoming_call', {
+        roomCode,
+        callType, // 'video' | 'audio'
+        caller,
+      });
+      logger.info('Call request', { roomCode, userId, callType });
+    });
+
+    socket.on('call_accepted', ({ roomCode }) => {
+      socket.to(roomCode).emit('call_accepted', { roomCode, userId });
+    });
+
+    socket.on('call_rejected', ({ roomCode }) => {
+      socket.to(roomCode).emit('call_rejected', { roomCode, userId });
+    });
+
+    socket.on('call_ended', ({ roomCode }) => {
+      socket.to(roomCode).emit('call_ended', { roomCode, userId });
+    });
+
+    socket.on('webrtc_offer', ({ roomCode, offer }) => {
+      socket.to(roomCode).emit('webrtc_offer', { offer, userId });
+    });
+
+    socket.on('webrtc_answer', ({ roomCode, answer }) => {
+      socket.to(roomCode).emit('webrtc_answer', { answer, userId });
+    });
+
+    socket.on('webrtc_ice_candidate', ({ roomCode, candidate }) => {
+      socket.to(roomCode).emit('webrtc_ice_candidate', { candidate, userId });
     });
 
     // ========================================
