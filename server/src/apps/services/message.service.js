@@ -89,6 +89,7 @@ export const getMessagesService = async ({ roomCode, userId, role, cursor, limit
       hasNextPage: !!nextCursor,
       nextCursor,
     },
+    pinnedMessages: room.pinnedMessages || [],
   };
 };
 
