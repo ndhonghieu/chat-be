@@ -9,9 +9,9 @@ const MAX_PARTICIPANTS = 4;
 const SYSTEM_USER_ID = '000000000000000000000000';
 
 const ROLE_PERMISSIONS = {
-  Staff: ['User', 'Host', 'Manager'],
-  Host: ['User', 'Staff', 'Manager'],
-  Manager: ['User', 'Host', 'Staff'],
+  Staff: ['Tenant', 'Host', 'Manager'],
+  Host: ['Tenant', 'Staff', 'Manager'],
+  Manager: ['Tenant', 'Host', 'Staff'],
   Tenant: [],
 };
 
@@ -209,7 +209,7 @@ export const createRoomService = async ({ participants, user, io, branchId, avat
   );
 
   // ✅ Notify tất cả Staff online nếu Tenant tạo room waiting
-  if (role === 'User' && !assignedStaff && io) {
+  if (role === 'Tenant' && !assignedStaff && io) {
     // Emit đến tất cả Staff online
     for (const [staffUserId, socketIds] of onlineUsers) {
       const staffUser = await User.findOne({ _id: staffUserId, role: 'Staff' }).lean();

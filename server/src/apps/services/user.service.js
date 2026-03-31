@@ -6,8 +6,8 @@ const normalizeRole = (role) => {
     host: 'Host',
     manager: 'Manager',
     staff: 'Staff',
-    user: 'User',
-    tenant: 'User',
+    user: 'Tenant',
+    tenant: 'Tenant',
   };
   return map[role.toLowerCase()] || role;
 };
